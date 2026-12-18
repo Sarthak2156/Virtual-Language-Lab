@@ -1,0 +1,59 @@
+:root {
+  /* Government Polytechnic, Chhatrapati Sambhajinagar — Official Portal Palette */
+  --color-navy: #304785;
+  --color-navy-dark: #22356b;
+  --color-primary: #2455d6;
+  --color-primary-hover: #1d45b5;
+  --color-primary-soft: #eaf1ff;
+  --color-info-text: #304785;
+
+  /* Surface & Text Colors (WCAG 2.1 AA Verified) */
+  --color-bg-page: #f5f7fc;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: #eef3fb;
+  --color-text-primary: #17243b;
+  --color-text-secondary: #637083;
+
+  /* Borders & Focus */
+  --color-border: #d8dfea;
+  --color-border-strong: #94a3b8;
+  --color-focus-ring: #2455d6;
+
+  /* Semantic Status Colors */
+  --color-success-text: #166534;
+  --color-success-bg: #f0fdf4;
+  --color-success-border: #16a34a;
+
+  --color-error-text: #991b1b;
+  --color-error-bg: #fef2f2;
+  --color-error-border: #dc2626;
+
+  --color-warning-text: #92400e;
+  --color-warning-bg: #fffbeb;
+  --color-warning-border: #d97706;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Spacing & Sizing */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --container-max: 860px;
+  --touch-target: 44px;
+
+  /* Radii & Shadows */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 9999px;
+
+  --shadow-sm: 0 1px 3px rgba(23, 36, 59, 0.06);
+  --shadow-md: 0 8px 24px rgba(48, 71, 133, 0.09);
+}

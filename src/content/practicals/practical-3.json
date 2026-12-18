@@ -1,0 +1,567 @@
+{
+  "id": "practical-3",
+  "number": 3,
+  "title": "Formulate 20 Words Using Prefix and Suffix",
+  "subjectCode": "7G502",
+  "subjectName": "Communication Skills (English)",
+  "shortDescription": "Learn how prefixes and suffixes change root words, practice across four interactive exercise types, and review the 20-word syllabus assignment.",
+  "status": "active",
+  "intro": {
+    "learningInstructions": [
+      "Read the definitions and examples of prefixes, suffixes, and root words carefully.",
+      "Explore the Root Words section to see how small letter groups create new meanings.",
+      "Complete the interactive questions (Word Formation, Multiple Choice, Fill in the Blanks, and Sentence Completion).",
+      "Review the mandatory 20-word practical assignment and check your final score."
+    ],
+    "rootWordExplanation": "A root word is the basic, standalone word to which a prefix or suffix is attached. For example, 'happy', 'care', and 'teach' are root words that already carry a complete meaning on their own.",
+    "prefix": {
+      "title": "What is a Prefix?",
+      "definition": "A prefix is a group of letters added before a root word to change its meaning.",
+      "explanation": "Prefixes usually change the meaning of a word (such as making it opposite or showing repetition) without changing its part of speech.",
+      "examples": [
+        {
+          "rootWord": "happy",
+          "affix": "un-",
+          "resultingWord": "unhappy",
+          "meaning": "not happy; sad"
+        },
+        {
+          "rootWord": "possible",
+          "affix": "im-",
+          "resultingWord": "impossible",
+          "meaning": "not able to happen or be done"
+        },
+        {
+          "rootWord": "agree",
+          "affix": "dis-",
+          "resultingWord": "disagree",
+          "meaning": "to have a different opinion"
+        }
+      ]
+    },
+    "suffix": {
+      "title": "What is a Suffix?",
+      "definition": "A suffix is a group of letters added after a root word to change its meaning or grammatical form.",
+      "explanation": "Suffixes often change how a word functions in a sentence—for example, turning a verb into a noun ('teach' -> 'teacher') or a noun into an adjective ('care' -> 'careful').",
+      "examples": [
+        {
+          "rootWord": "teach",
+          "affix": "-er",
+          "resultingWord": "teacher",
+          "meaning": "a person who teaches"
+        },
+        {
+          "rootWord": "care",
+          "affix": "-ful",
+          "resultingWord": "careful",
+          "meaning": "paying close attention; cautious"
+        },
+        {
+          "rootWord": "kind",
+          "affix": "-ness",
+          "resultingWord": "kindness",
+          "meaning": "the quality of being friendly and helpful"
+        }
+      ]
+    }
+  },
+  "rootWords": [
+    {
+      "id": "rw-1",
+      "rootWord": "happy",
+      "rootMeaning": "feeling pleasure or joy",
+      "affixType": "prefix",
+      "affix": "un-",
+      "resultingWord": "unhappy",
+      "resultingMeaning": "not happy; feeling sad",
+      "exampleSentence": "Rohan was unhappy with his first draft, so he improved it."
+    },
+    {
+      "id": "rw-2",
+      "rootWord": "possible",
+      "rootMeaning": "able to happen or be achieved",
+      "affixType": "prefix",
+      "affix": "im-",
+      "resultingWord": "impossible",
+      "resultingMeaning": "not able to happen or be done",
+      "exampleSentence": "It is impossible to run the machine without power."
+    },
+    {
+      "id": "rw-3",
+      "rootWord": "agree",
+      "rootMeaning": "to share the same opinion",
+      "affixType": "prefix",
+      "affix": "dis-",
+      "resultingWord": "disagree",
+      "resultingMeaning": "to have a different opinion",
+      "exampleSentence": "Team members may disagree politely during a discussion."
+    },
+    {
+      "id": "rw-4",
+      "rootWord": "write",
+      "rootMeaning": "to put words on paper or screen",
+      "affixType": "prefix",
+      "affix": "re-",
+      "resultingWord": "rewrite",
+      "resultingMeaning": "to write again to improve clarity",
+      "exampleSentence": "Please rewrite the lab report using formal language."
+    },
+    {
+      "id": "rw-5",
+      "rootWord": "understand",
+      "rootMeaning": "to know the meaning of something",
+      "affixType": "prefix",
+      "affix": "mis-",
+      "resultingWord": "misunderstand",
+      "resultingMeaning": "to interpret something wrongly",
+      "exampleSentence": "Clear instructions ensure students do not misunderstand the task."
+    },
+    {
+      "id": "rw-6",
+      "rootWord": "teach",
+      "rootMeaning": "to explain or show how to do something",
+      "affixType": "suffix",
+      "affix": "-er",
+      "resultingWord": "teacher",
+      "resultingMeaning": "a person who teaches others",
+      "exampleSentence": "Our communication teacher checked the practical journal."
+    },
+    {
+      "id": "rw-7",
+      "rootWord": "care",
+      "rootMeaning": "serious attention or concern",
+      "affixType": "suffix",
+      "affix": "-ful",
+      "resultingWord": "careful",
+      "resultingMeaning": "taking care to avoid mistakes or danger",
+      "exampleSentence": "Be careful while connecting the laboratory circuit."
+    },
+    {
+      "id": "rw-8",
+      "rootWord": "kind",
+      "rootMeaning": "friendly, generous, and considerate",
+      "affixType": "suffix",
+      "affix": "-ness",
+      "resultingWord": "kindness",
+      "resultingMeaning": "the quality of being warm and helpful",
+      "exampleSentence": "Her kindness made the new diploma batch feel welcome."
+    },
+    {
+      "id": "rw-9",
+      "rootWord": "develop",
+      "rootMeaning": "to grow, build, or improve over time",
+      "affixType": "suffix",
+      "affix": "-ment",
+      "resultingWord": "development",
+      "resultingMeaning": "the process of growth or progress",
+      "exampleSentence": "Regular practice supports vocabulary development."
+    },
+    {
+      "id": "rw-10",
+      "rootWord": "comfort",
+      "rootMeaning": "a state of physical ease",
+      "affixType": "suffix",
+      "affix": "-able",
+      "resultingWord": "comfortable",
+      "resultingMeaning": "providing ease and relaxation",
+      "exampleSentence": "A mobile-friendly layout makes reading comfortable on phones."
+    }
+  ],
+  "assessment": [
+    {
+      "id": "q-wb-1",
+      "type": "word-builder",
+      "prompt": "Choose a prefix to form the opposite of 'possible'.",
+      "rootWord": "possible",
+      "rootMeaning": "able to happen or be done",
+      "affixType": "prefix",
+      "affixOptions": ["un-", "im-", "dis-", "re-"],
+      "correctAffix": "im-",
+      "expectedWord": "impossible",
+      "resultingMeaning": "not able to happen or be done",
+      "explanation": "The prefix 'im-' is commonly used before root words beginning with 'p' or 'm', forming 'impossible'."
+    },
+    {
+      "id": "q-wb-2",
+      "type": "word-builder",
+      "prompt": "Choose a prefix meaning 'again' to build a word from 'write'.",
+      "rootWord": "write",
+      "rootMeaning": "to record words on paper or screen",
+      "affixType": "prefix",
+      "affixOptions": ["dis-", "re-", "in-", "mis-"],
+      "correctAffix": "re-",
+      "expectedWord": "rewrite",
+      "resultingMeaning": "to write something again",
+      "explanation": "The prefix 're-' means 'again' or 'back', so 'rewrite' means to write again."
+    },
+    {
+      "id": "q-wb-3",
+      "type": "word-builder",
+      "prompt": "Choose a suffix to turn the verb 'develop' into a noun.",
+      "rootWord": "develop",
+      "rootMeaning": "to grow or improve",
+      "affixType": "suffix",
+      "affixOptions": ["-ment", "-ful", "-less", "-ly"],
+      "correctAffix": "-ment",
+      "expectedWord": "development",
+      "resultingMeaning": "the process of growing or making progress",
+      "explanation": "The suffix '-ment' attaches to verbs like 'develop' to form nouns describing a process or result."
+    },
+    {
+      "id": "q-wb-4",
+      "type": "word-builder",
+      "prompt": "Choose a suffix to describe someone who feels no fear.",
+      "rootWord": "fear",
+      "rootMeaning": "a feeling of danger or worry",
+      "affixType": "suffix",
+      "affixOptions": ["-ful", "-ness", "-less", "-er"],
+      "correctAffix": "-less",
+      "expectedWord": "fearless",
+      "resultingMeaning": "without fear; brave",
+      "explanation": "The suffix '-less' means 'without', so 'fearless' means without fear."
+    },
+    {
+      "id": "q-mcq-1",
+      "type": "mcq",
+      "prompt": "Where is a prefix placed in relation to a root word?",
+      "options": [
+        "Before the root word",
+        "After the root word",
+        "In the middle of the root word",
+        "As a separate sentence"
+      ],
+      "correctAnswer": "Before the root word",
+      "explanation": "A prefix (pre = before) is always added at the beginning of a root word."
+    },
+    {
+      "id": "q-mcq-2",
+      "type": "mcq",
+      "prompt": "Which prefix correctly forms the opposite of 'legal'?",
+      "options": ["un-", "il-", "dis-", "re-"],
+      "correctAnswer": "il-",
+      "explanation": "Before words beginning with 'l', the negative prefix 'il-' is used to form 'illegal'."
+    },
+    {
+      "id": "q-mcq-3",
+      "type": "mcq",
+      "prompt": "Which suffix changes the adjective 'kind' into the noun 'kindness'?",
+      "options": ["-ly", "-ment", "-ness", "-able"],
+      "correctAnswer": "-ness",
+      "explanation": "Adding '-ness' turns adjectives such as 'kind' into abstract nouns like 'kindness'."
+    },
+    {
+      "id": "q-mcq-4",
+      "type": "mcq",
+      "prompt": "What does the prefix 'mis-' mean in the word 'misunderstand'?",
+      "options": ["Again", "Before", "Wrongly or badly", "Full of"],
+      "correctAnswer": "Wrongly or badly",
+      "explanation": "The prefix 'mis-' means wrongly or incorrectly, so 'misunderstand' means to understand wrongly."
+    },
+    {
+      "id": "q-fib-1",
+      "type": "fill-in-blank",
+      "prompt": "Type the correct word using a prefix with the root word 'happy'.",
+      "sentenceBeforeBlank": "The student felt ",
+      "sentenceAfterBlank": " when his project file failed to save.",
+      "rootHint": "Root word: happy (opposite meaning)",
+      "expectedAnswer": "unhappy",
+      "acceptableAnswers": ["unhappy"],
+      "explanation": "Adding 'un-' before 'happy' creates 'unhappy', meaning not happy."
+    },
+    {
+      "id": "q-fib-2",
+      "type": "fill-in-blank",
+      "prompt": "Type the correct word using a prefix with the root word 'correct'.",
+      "sentenceBeforeBlank": "Please check your calculation because the final total is ",
+      "sentenceAfterBlank": ".",
+      "rootHint": "Root word: correct (opposite meaning)",
+      "expectedAnswer": "incorrect",
+      "acceptableAnswers": ["incorrect"],
+      "explanation": "Adding the negative prefix 'in-' to 'correct' forms 'incorrect'."
+    },
+    {
+      "id": "q-fib-3",
+      "type": "fill-in-blank",
+      "prompt": "Type the correct word using a suffix with the root word 'teach'.",
+      "sentenceBeforeBlank": "Our English ",
+      "sentenceAfterBlank": " explained prefix rules clearly.",
+      "rootHint": "Root word: teach (a person who teaches)",
+      "expectedAnswer": "teacher",
+      "acceptableAnswers": ["teacher"],
+      "explanation": "Adding '-er' to the verb 'teach' forms the noun 'teacher'."
+    },
+    {
+      "id": "q-fib-4",
+      "type": "fill-in-blank",
+      "prompt": "Type the correct word using a suffix with the root word 'quick'.",
+      "sentenceBeforeBlank": "She answered the practice questions ",
+      "sentenceAfterBlank": " and accurately.",
+      "rootHint": "Root word: quick (adverb form)",
+      "expectedAnswer": "quickly",
+      "acceptableAnswers": ["quickly"],
+      "explanation": "Adding '-ly' to 'quick' forms the adverb 'quickly'."
+    },
+    {
+      "id": "q-sc-1",
+      "type": "sentence-completion",
+      "prompt": "Select the word that best completes the sentence.",
+      "sentenceBeforeBlank": "Always be ",
+      "sentenceAfterBlank": " when handling sharp tools in the workshop.",
+      "options": ["careful", "careless", "uncare", "careness"],
+      "correctAnswer": "careful",
+      "explanation": "'Careful' (care + -ful) means paying close attention to avoid accidents."
+    },
+    {
+      "id": "q-sc-2",
+      "type": "sentence-completion",
+      "prompt": "Select the word that best completes the sentence.",
+      "sentenceBeforeBlank": "Parking near an emergency exit is ",
+      "sentenceAfterBlank": " because it blocks rescue paths.",
+      "options": ["unsafe", "resafe", "safely", "dissafe"],
+      "correctAnswer": "unsafe",
+      "explanation": "'Unsafe' (un- + safe) means dangerous or not safe."
+    },
+    {
+      "id": "q-sc-3",
+      "type": "sentence-completion",
+      "prompt": "Select the word that best completes the sentence.",
+      "sentenceBeforeBlank": "The lab manual gives useful ",
+      "sentenceAfterBlank": " about practical assessment.",
+      "options": ["information", "informer", "misinform", "informless"],
+      "correctAnswer": "information",
+      "explanation": "'Information' (inform + -ation) is the noun meaning facts or useful details."
+    },
+    {
+      "id": "q-sc-4",
+      "type": "sentence-completion",
+      "prompt": "Select the word that best completes the sentence.",
+      "sentenceBeforeBlank": "Although they ",
+      "sentenceAfterBlank": " on the design, they still respect each other's ideas.",
+      "options": ["disagree", "reagree", "agreement", "unagree"],
+      "correctAnswer": "disagree",
+      "explanation": "'Disagree' (dis- + agree) is the verb meaning to hold a different opinion."
+    }
+  ],
+  "assignment": [
+    {
+      "id": "a-1",
+      "serialNo": 1,
+      "rootWord": "happy",
+      "rootMeaning": "feeling pleasure or joy",
+      "affixType": "prefix",
+      "affix": "un-",
+      "formedWord": "unhappy",
+      "formedMeaning": "not happy; sad",
+      "exampleSentence": "He felt unhappy when the lab session was postponed."
+    },
+    {
+      "id": "a-2",
+      "serialNo": 2,
+      "rootWord": "possible",
+      "rootMeaning": "able to happen",
+      "affixType": "prefix",
+      "affix": "im-",
+      "formedWord": "impossible",
+      "formedMeaning": "not able to happen or be done",
+      "exampleSentence": "Without electricity, running the lathe is impossible."
+    },
+    {
+      "id": "a-3",
+      "serialNo": 3,
+      "rootWord": "agree",
+      "rootMeaning": "to share the same view",
+      "affixType": "prefix",
+      "affix": "dis-",
+      "formedWord": "disagree",
+      "formedMeaning": "to hold a different opinion",
+      "exampleSentence": "Engineers may disagree on which material is strongest."
+    },
+    {
+      "id": "a-4",
+      "serialNo": 4,
+      "rootWord": "regular",
+      "rootMeaning": "consistent and uniform",
+      "affixType": "prefix",
+      "affix": "ir-",
+      "formedWord": "irregular",
+      "formedMeaning": "not following a standard pattern",
+      "exampleSentence": "Irregular attendance affects practical performance."
+    },
+    {
+      "id": "a-5",
+      "serialNo": 5,
+      "rootWord": "legal",
+      "rootMeaning": "permitted by law",
+      "affixType": "prefix",
+      "affix": "il-",
+      "formedWord": "illegal",
+      "formedMeaning": "not permitted by law",
+      "exampleSentence": "Using unlicensed software in an organization is illegal."
+    },
+    {
+      "id": "a-6",
+      "serialNo": 6,
+      "rootWord": "correct",
+      "rootMeaning": "free from error; right",
+      "affixType": "prefix",
+      "affix": "in-",
+      "formedWord": "incorrect",
+      "formedMeaning": "not accurate or right",
+      "exampleSentence": "Check your units so the measurement is not incorrect."
+    },
+    {
+      "id": "a-7",
+      "serialNo": 7,
+      "rootWord": "understand",
+      "rootMeaning": "to grasp the meaning",
+      "affixType": "prefix",
+      "affix": "mis-",
+      "formedWord": "misunderstand",
+      "formedMeaning": "to interpret something wrongly",
+      "exampleSentence": "Ask questions if you do not want to misunderstand the task."
+    },
+    {
+      "id": "a-8",
+      "serialNo": 8,
+      "rootWord": "write",
+      "rootMeaning": "to record words",
+      "affixType": "prefix",
+      "affix": "re-",
+      "formedWord": "rewrite",
+      "formedMeaning": "to write again to improve",
+      "exampleSentence": "Please rewrite the summary in simpler sentences."
+    },
+    {
+      "id": "a-9",
+      "serialNo": 9,
+      "rootWord": "view",
+      "rootMeaning": "to look at or inspect",
+      "affixType": "prefix",
+      "affix": "pre-",
+      "formedWord": "preview",
+      "formedMeaning": "to view before final submission",
+      "exampleSentence": "Always preview your presentation slides before the seminar."
+    },
+    {
+      "id": "a-10",
+      "serialNo": 10,
+      "rootWord": "safe",
+      "rootMeaning": "protected from harm",
+      "affixType": "prefix",
+      "affix": "un-",
+      "formedWord": "unsafe",
+      "formedMeaning": "dangerous; not safe",
+      "exampleSentence": "Wearing loose sleeves near rotating machinery is unsafe."
+    },
+    {
+      "id": "a-11",
+      "serialNo": 11,
+      "rootWord": "teach",
+      "rootMeaning": "to instruct or guide",
+      "affixType": "suffix",
+      "affix": "-er",
+      "formedWord": "teacher",
+      "formedMeaning": "a person who teaches",
+      "exampleSentence": "The English teacher reviewed our vocabulary exercise."
+    },
+    {
+      "id": "a-12",
+      "serialNo": 12,
+      "rootWord": "care",
+      "rootMeaning": "attention and concern",
+      "affixType": "suffix",
+      "affix": "-ful",
+      "formedWord": "careful",
+      "formedMeaning": "cautious and attentive",
+      "exampleSentence": "A careful reading prevents silly mistakes in exams."
+    },
+    {
+      "id": "a-13",
+      "serialNo": 13,
+      "rootWord": "fear",
+      "rootMeaning": "feeling of alarm",
+      "affixType": "suffix",
+      "affix": "-less",
+      "formedWord": "fearless",
+      "formedMeaning": "without fear; brave",
+      "exampleSentence": "She gave a fearless speech in front of the entire class."
+    },
+    {
+      "id": "a-14",
+      "serialNo": 14,
+      "rootWord": "kind",
+      "rootMeaning": "helpful and friendly",
+      "affixType": "suffix",
+      "affix": "-ness",
+      "formedWord": "kindness",
+      "formedMeaning": "the quality of being considerate",
+      "exampleSentence": "Good leaders show kindness and respect to every team member."
+    },
+    {
+      "id": "a-15",
+      "serialNo": 15,
+      "rootWord": "develop",
+      "rootMeaning": "to grow or advance",
+      "affixType": "suffix",
+      "affix": "-ment",
+      "formedWord": "development",
+      "formedMeaning": "process of growth or improvement",
+      "exampleSentence": "Skill development requires consistent daily practice."
+    },
+    {
+      "id": "a-16",
+      "serialNo": 16,
+      "rootWord": "inform",
+      "rootMeaning": "to tell or notify",
+      "affixType": "suffix",
+      "affix": "-ation",
+      "formedWord": "information",
+      "formedMeaning": "facts or details provided",
+      "exampleSentence": "This datasheet contains technical information about the sensor."
+    },
+    {
+      "id": "a-17",
+      "serialNo": 17,
+      "rootWord": "comfort",
+      "rootMeaning": "physical ease",
+      "affixType": "suffix",
+      "affix": "-able",
+      "formedWord": "comfortable",
+      "formedMeaning": "giving ease and relaxation",
+      "exampleSentence": "Students feel more comfortable speaking after regular practice."
+    },
+    {
+      "id": "a-18",
+      "serialNo": 18,
+      "rootWord": "quick",
+      "rootMeaning": "fast or prompt",
+      "affixType": "suffix",
+      "affix": "-ly",
+      "formedWord": "quickly",
+      "formedMeaning": "at a rapid speed",
+      "exampleSentence": "The application loads quickly on mobile networks."
+    },
+    {
+      "id": "a-19",
+      "serialNo": 19,
+      "rootWord": "friend",
+      "rootMeaning": "a trusted companion",
+      "affixType": "suffix",
+      "affix": "-ship",
+      "formedWord": "friendship",
+      "formedMeaning": "a bond of mutual trust",
+      "exampleSentence": "Working together on lab projects builds strong friendship."
+    },
+    {
+      "id": "a-20",
+      "serialNo": 20,
+      "rootWord": "act",
+      "rootMeaning": "to do or perform",
+      "affixType": "suffix",
+      "affix": "-ive",
+      "formedWord": "active",
+      "formedMeaning": "engaged in action or participation",
+      "exampleSentence": "Active participation helps you master communication skills."
+    }
+  ]
+}

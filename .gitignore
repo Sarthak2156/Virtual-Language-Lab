@@ -1,0 +1,17 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Supabase Local Temp
+supabase/.temp/
+.branches
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

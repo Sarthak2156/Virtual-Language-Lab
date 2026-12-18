@@ -1,0 +1,201 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.headerCard,
+.wordCard,
+.tableWrapper {
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.headerCard,
+.wordCard {
+  padding: var(--space-5);
+}
+
+.title {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: 1.5rem;
+}
+
+.subtitle {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.filterButton {
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg-surface);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.filterButton:hover {
+  background-color: var(--color-bg-subtle);
+}
+
+.filterActive {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.filterActive:hover {
+  background-color: var(--color-primary-hover);
+}
+
+.mobileCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.wordCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.wordCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.serial {
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.wordPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  background-color: var(--color-bg-subtle);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.metaLabel {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.rootWord {
+  margin: var(--space-1) 0 0;
+  font-weight: 700;
+}
+
+.formedWord {
+  margin: var(--space-1) 0 0;
+  font-weight: 700;
+  color: var(--color-info-text);
+}
+
+.meaning {
+  margin: var(--space-1) 0 0;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.example {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.tableWrapper {
+  display: none;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.9375rem;
+}
+
+.table th {
+  background-color: var(--color-bg-subtle);
+  padding: var(--space-3) var(--space-4);
+  font-size: 0.8125rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tableSub {
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+  margin-top: 2px;
+}
+
+.affixCode {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--color-info-text);
+}
+
+.footerActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.primaryButton {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-primary);
+  background-color: var(--color-primary);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.primaryButton:hover {
+  background-color: var(--color-primary-hover);
+}
+
+@media (min-width: 768px) {
+  .mobileCards {
+    display: none;
+  }
+
+  .tableWrapper {
+    display: block;
+  }
+
+  .primaryButton {
+    width: auto;
+    min-width: 240px;
+  }
+}

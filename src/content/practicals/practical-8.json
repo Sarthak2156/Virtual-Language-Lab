@@ -1,0 +1,108 @@
+{
+  "id": "practical-8",
+  "number": 8,
+  "title": "Draft an E-mail Correctly",
+  "subjectCode": "7G602",
+  "subjectName": "Professional Communication",
+  "shortDescription": "Practice professional email structure, ethics, and workplace etiquette by drafting four formal emails for teacher rubric evaluation.",
+  "status": "active",
+  "maxMarks": 20,
+  "defaultRubric": [
+    {
+      "id": "subject_recipient",
+      "label": "Recipient & Subject Line Clarity",
+      "maxScore": 1
+    },
+    {
+      "id": "greeting_closing",
+      "label": "Greeting & Professional Closing",
+      "maxScore": 1
+    },
+    {
+      "id": "body_etiquette",
+      "label": "Body Structure, Clarity & Etiquette",
+      "maxScore": 2
+    },
+    {
+      "id": "grammar_tone",
+      "label": "Grammar, Spelling & Formal Tone",
+      "maxScore": 1
+    }
+  ],
+  "intro": {
+    "overview": "Formal emails are a core communication tool in engineering workplaces. A well-drafted email respects the reader's time, conveys the exact purpose clearly, and follows professional ethics and etiquette.",
+    "instructions": [
+      "Read the email structure and workplace etiquette guidelines below carefully.",
+      "Draft a formal email for each of the four workplace situations in the workspace.",
+      "Type your answers manually in the writing fields (copy-paste is disabled to encourage independent practice).",
+      "Save drafts anytime, run basic field checks, and submit all four emails for your teacher's rubric evaluation."
+    ],
+    "structureParts": [
+      {
+        "name": "Recipient (To)",
+        "guidance": "Use the accurate official email address of the recipient (for example, hr@precisiontech.example).",
+        "example": "hr.manager@precisiontech.in"
+      },
+      {
+        "name": "Subject Line",
+        "guidance": "Keep it brief, specific, and action-oriented so the reader immediately knows the purpose.",
+        "example": "Request for Permission for One-Day Industrial Visit – Diploma Engineering Batch"
+      },
+      {
+        "name": "Greeting / Salutation",
+        "guidance": "Use a respectful, formal salutation addressed to the person or role.",
+        "example": "Dear Sir/Madam, or Respected Ms. Kulkarni,"
+      },
+      {
+        "name": "Email Body",
+        "guidance": "Organize into 3 short parts: (1) Purpose of writing, (2) Essential dates/details/facts politely stated, and (3) Clear polite request or next step.",
+        "example": "I am writing on behalf of the Second-Year Computer Engineering students to request permission..."
+      },
+      {
+        "name": "Closing & Sign-Off",
+        "guidance": "End courteously with a formal closing phrase, your full name, roll/department details, and contact info.",
+        "example": "Yours sincerely, Aarav Patil (Roll No. 24CO101)"
+      }
+    ],
+    "etiquetteRules": [
+      "Use polite, respectful, and objective language—avoid slang, SMS shortcuts, or ALL CAPS.",
+      "Be honest and transparent about facts, timelines, and delays (professional ethics).",
+      "Keep paragraphs short and scannable so busy supervisors can respond quickly.",
+      "Proofread names, dates, subject lines, and attachments mentioned before clicking Submit."
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "p8-email-1",
+      "number": 1,
+      "title": "Situation 1: Industrial Visit Permission Request",
+      "recipientHint": "e.g., hr@apexmanufacturing.in",
+      "prompt": "Draft a formal email to the HR Manager of a manufacturing firm requesting permission for a one-day industrial visit for your diploma engineering class. Mention the proposed date, number of students, accompanying faculty, and learning objective.",
+      "maxMarks": 5
+    },
+    {
+      "id": "p8-email-2",
+      "number": 2,
+      "title": "Situation 2: Leave Application to Internship / Project Supervisor",
+      "recipientHint": "e.g., supervisor@technocraft.in",
+      "prompt": "Draft a polite formal email to your internship or project supervisor requesting two days of planned leave for semester practical examinations. Mention exact leave dates, work handover status, and commitment to catch up.",
+      "maxMarks": 5
+    },
+    {
+      "id": "p8-email-3",
+      "number": 3,
+      "title": "Situation 3: Lab Equipment Quotation Inquiry",
+      "recipientHint": "e.g., sales@microtechinstruments.in",
+      "prompt": "Draft a professional inquiry email to a technical equipment supplier requesting a formal price quotation, delivery timeline, and warranty terms for five digital storage oscilloscopes for the college laboratory.",
+      "maxMarks": 5
+    },
+    {
+      "id": "p8-email-4",
+      "number": 4,
+      "title": "Situation 4: Apology & Clarification for Delayed Report",
+      "recipientHint": "e.g., teamlead@designworks.in",
+      "prompt": "Draft an ethical, accountable formal email to your project team lead apologizing for a one-day delay in submitting a technical testing report. Briefly state the factual reason without making excuses and confirm the exact revised submission time.",
+      "maxMarks": 5
+    }
+  ]
+}
