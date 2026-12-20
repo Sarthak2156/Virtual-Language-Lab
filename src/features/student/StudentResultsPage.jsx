@@ -1,0 +1,60 @@
+import React, { useEffect, useState } from 'react';
+import { useAuth } from '../auth/AuthContext.jsx';
+import { studentFetchDashboard } from '../../lib/api.js';
+import { formatDateTime } from '../../lib/validation.js';
+import { Alert, Badge, EmptyState, LoadingState, PageHeader } from '../../components/UI.jsx';
+
+export default function StudentResultsPage() {
+  const { profile } = useAuth();
+  const [data, setData] = useState({ evaluations: [], assignments: [] });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    studentFetchDashboard(profile.id)
+      .then(setData)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [profile.id]);
+
+  if (loading) return <LoadingState message="Loading published results…" />;
+
+  return (
+    <div>
+      <PageHeader title="Published Results" subtitle="Only finalized results published by your teacher are displayed here." />
+      <Alert variant="error">{error}</Alert>
+
+      <div className="vll-card">
+        {data.evaluations.length === 0 ? (
+          <EmptyState message="No results have been published yet." />
+        ) : (
+          <div className="vll-table-wrap">
+            <table className="vll-table">
+              <thead><tr><th>Practical</th><th>Attempt</th><th>Marks</th><th>Feedback</th><th>Published</th></tr></thead>
+              <tbody>
+                {data.evaluations.map((ev) => {
+                  const assign = data.assignments.find((a) => a.id === ev.student_attempts?.practical_assignment_id);
+                  return (
+                    <tr key={ev.id}>
+                      <td>
+                        <strong>{assign ? `#${assign.practicals?.number}: ${assign.practicals?.title}` : 'Practical'}</strong>
+                        {assign && <div className="vll-hint">{assign.subjects?.code}</div>}
+                      </td>
+                      <td>
+                        #{ev.student_attempts?.attempt_number ?? 1}{' '}
+                        {ev.student_attempts?.is_late && <Badge variant="danger">Late</Badge>}
+                      </td>
+                      <td><Badge variant="success">{ev.total_marks} / {ev.max_marks}</Badge></td>
+                      <td style={{ whiteSpace: 'pre-wrap' }}>{ev.feedback || '—'}</td>
+                      <td className="vll-hint">{formatDateTime(ev.published_at)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

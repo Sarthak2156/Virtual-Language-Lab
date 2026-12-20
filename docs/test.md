@@ -1,52 +1,44 @@
-# Testing Strategy & Executed Verification Log
+# Testing Strategy — Virtual Language Lab (V2)
 
-**Project:** Syllabus-Based Virtual Language Lab  
-**Current Phase:** Phase 4 – Practical 8, Copy-Paste Deterrent & Teacher Dashboard Complete  
-**Source of Truth:** [prd.md](./prd.md) & [architecture.md](./architecture.md)
+> **Status:** Phase 2 Test Plan Defined — No V2 Tests Written Yet (Phase 5)
 
----
+## 1. Unit Tests
+- Validation helpers (password policy, enrollment number/email normalization, marks range).
+- Objective auto-grading logic and late-submission flag calculation.
+- Domain helpers and formatting utilities.
 
-## 1. Testing Strategy
+## 2. Database Constraint & Integrity Tests (Clean Staging DB)
+- Reject duplicate student `enrollment_number` (case-insensitive) and duplicate non-null `email`.
+- Reject `teacher`/`admin` profile with `NULL` or blank email; allow `student` with `NULL` email.
+- Reject two active `student_batch_memberships` for the same student; allow historical inactive rows.
+- Reject two active `teacher_subject_assignments` for the same `(batch_id, subject_id)`; allow one teacher across multiple batches and subjects.
+- Reject duplicate `in_progress` attempts for the same `(student_id, practical_assignment_id)` (S4).
+- Reject `evaluations.total_marks > max_marks` and `practical_assignments` with mismatched `subject_id`.
 
-1. **Unit Tests (`tests/unit/`, Vitest):**
-   - `engine.test.js`: Pure validation, normalization, scoring, performance tier boundaries, progress bounds, `labReducer`, `localStorage` corruption/bounds safety, and Practical 3 20-word assignment integrity.
-   - `authService.test.js`: Student signup role-omission safety, cross-role login blocking (`student` blocked from Teacher Login, `teacher` blocked from Student Login), profile update role-injection prevention.
-   - `practicalService.test.js`: Supabase query/insert/upsert/update operations for `fetchStudentDashboardData`, `createPracticalAttempt`, `updatePracticalAttemptProgress`, `saveObjectiveSubmission`, `completePracticalAttempt`, and `mapAttemptToLabState`.
-   - `emailAndNoPaste.test.js`: Practical 8 `validateEmailDraft`, `calculateRubricTotal`, and `createNoPasteHandlers` (paste/copy/cut/context-menu/Ctrl+V/Cmd+V blocked with exact notice while normal keys and Backspace work).
-2. **Component & Flow Tests (`tests/components/`, Vitest + React Testing Library in `jsdom`):**
-   - `AppFlow.test.jsx`: Full Practical 3 navigation, all 4 question types, 20-word assignment filters, score & incorrect-answer review, confirmed restart (Escape + Cancel + Confirm), `localStorage` persistence/clamping, and empty-state fallbacks.
-   - `AuthFlow.test.jsx`: Unauthenticated Auth tabs, autonomous college wording (no MSBTE claims), and authenticated Teacher Dashboard routing.
-   - `StudentDashboardFlow.test.jsx`: Full end-to-end simulated Supabase journey — Student registration, Dashboard (`7G502` & `7G602`), starting Practical 3, submitting all 16 answers, finalizing attempt, logging out (clearing `localStorage`), logging back in, and verifying saved score/status/result restore from Supabase.
-   - `Practical8AndTeacherFlow.test.jsx`: Practical 8 guide/etiquette, copy-paste deterrent on Subject/Greeting/Body/Closing, 4-email validation and submission, Teacher Dashboard search/pending filter, separate 4-email rubric grading (with unrestricted paste on teacher feedback), and publishing marks & feedback.
-3. **Database & RLS Verification (Supabase Postgres via `execute_sql` & `get_advisors`):**
-   - Verified signup trigger forces `role = 'student'` even when `raw_user_meta_data` attempts `"role": "teacher"`.
-   - Verified `anon` role is blocked from `public.profiles`.
-   - Verified Student A cannot read Student B's profile, attempts, or submissions, cannot escalate `role` to `'teacher'`, cannot set `teacher_marks` or `status = 'evaluated'`, and cannot read unpublished `teacher_evaluations`.
-   - Verified Teacher role reads all student profiles and publishes `teacher_evaluations` visible only to the target student.
-4. **Deferred Browser E2E Tests:**
-   - Dedicated real-browser Playwright viewport tests (`320px`–`1280px`) are not yet installed in `package.json`; an ad-hoc headless Chrome mobile check is planned once dashboards and Practical 8 UI are built.
+## 3. RLS & Security Tests (Real Staging JWTs)
+- Student A cannot read/modify Student B's profile, batch membership, attempts, responses, evaluations, or notifications.
+- Students cannot read `practical_activities.answer_key_json` or unpublished `evaluations`.
+- Teacher A cannot read/grade students or submissions outside active `(batch_id, subject_id)` assignments.
+- Users with `must_change_password = true` (Admin, Teacher, Student) are blocked from academic tables until password change completes server-side (S2).
+- Deactivated users (`is_active = false`) are blocked even with a valid JWT.
+- Non-Admin callers receive `403` on `admin-create-user` and `admin-reset-password`.
+- Client cannot `INSERT`/`UPDATE`/`DELETE` `audit_logs` or tamper with protected profile/evaluation columns.
 
----
+## 4. Provisioning & Workflow Integration Tests
+- Admin creates Admin/Teacher/Student with temporary password → `must_change_password = true`.
+- Simulated profile/batch insert failure triggers Auth user cleanup (zero orphan users).
+- First-login password change updates Auth first and clears flag only on success.
+- Admin resets password → old password fails, temp password forces change on next login, old password never retrievable.
+- Student batch transfer closes old membership and preserves `student_attempts.batch_id_snapshot`.
+- Draft save → manual submit (with and without late flag) → teacher draft eval (hidden) → publish (visible to student).
+- One-time resubmission permission creates Attempt #2, preserves Attempt #1 + evaluation, and cannot be reused.
 
-## 2. Executed Test Results (Current Run)
+## 5. Data-Driven Practical Engine & Regression Tests
+- Create and publish a **new practical** (using existing activity types) solely via database records — verify it renders, saves drafts, submits, auto-grades (objective) or awaits teacher grading (written), and appears on dashboards with **zero code/route changes**.
+- Verify publishing fails when: zero activities exist, `SUM(activity.max_marks) != version.max_marks`, or an objective activity lacks a valid `answer_key_json`.
+- Verify editing a published practical creates `version_number = 2` (`draft`) and **cannot** modify `version_number = 1` or corrupt historical `student_attempts`, `attempt_responses`, or `evaluations` pinned to `v1`.
+- Verify adding an isolated mock activity type to the registry does not affect any existing activity types or practicals.
+- Verify students can never query `answer_key_json` or private grading config across any practical version.
 
-- **Vitest (`npm test`):** Passed **14 test files / 82 tests** (all mocked/unit/static — NOT live Supabase RLS/Edge Function tests): `migrationSecurity.test.js`: 16, `adminProvisionTeacher.test.js`: 13, `passwordSetupSecurity.test.js`: 6, `enrollmentParser.test.js`: 4, `authService.test.js`: 8, `edgeFunctionError.test.js`: 3, `practicalService.test.js`: 3, `emailAndNoPaste.test.js`: 3, `engine.test.js`: 11, `AuthFlow.test.jsx`: 5, `ProfileAndAdminWorkflow.test.jsx`: 3, `StudentDashboardFlow.test.jsx`: 1, `AppFlow.test.jsx`: 4, `Practical8AndTeacherFlow.test.jsx`: 2.
-- **Production Build (`npm run build`):** Passed cleanly (`131` modules bundled into `dist/`).
-- **Hosted Supabase Migration & Edge Function (`20261219060000_corrected_admin_batches_enrollments_rls.sql` & `supabase/functions/admin-provision-teacher/index.ts`):** Authored locally and **NOT** applied/deployed to live Supabase (`lsxhooeuqvumyjahclpu`). Live RLS, trigger execution, and Edge Function tests remain pending manual execution.
-- **Supabase Security Advisors (`get_advisors`):** Zero security warnings on all 6 custom tables, RLS policies, triggers, and `private.is_teacher()`.
-- **Postgres RLS Transaction Test (`execute_sql`):** Passed all student/teacher/anon isolation assertions cleanly inside a rolled-back transaction.
-
----
-
-## 3. Instructions to Run Tests
-
-```powershell
-# Run all Vitest unit and React component tests once
-npm test
-
-# Run Vitest in watch mode during development
-npm run test:watch
-
-# Build production bundle
-npm run build
-```
+## Current State
+No V2 tests have been written or executed yet. V1 tests remain archived on `legacy/v1-backup` / `v1-legacy-snapshot`.

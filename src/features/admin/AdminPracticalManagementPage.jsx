@@ -1,0 +1,460 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  adminDeleteTestPractical,
+  adminFetchPracticalManagement,
+  adminSetAssignmentAvailability,
+  adminSetPracticalArchiveStatus,
+} from '../../lib/api.js';
+import {
+  computeAdminProgressRows,
+  filterAdminProgressRows,
+} from './adminMetrics.js';
+import { Alert, Badge, EmptyState, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
+
+export default function AdminPracticalManagementPage() {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [filters, setFilters] = useState({
+    search: '',
+    academicYearId: '',
+    batchId: '',
+    subjectId: '',
+    teacherId: '',
+    publicationStatus: '',
+    availability: '',
+    archiveStatus: 'active',
+  });
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+
+  async function load() {
+    try {
+      setError('');
+      setData(await adminFetchPracticalManagement());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function handleToggleAvailability(row) {
+    const nextOpen = !row.isOpen;
+    const verb = nextOpen ? 'enable' : 'disable';
+    if (
+      !window.confirm(
+        `Are you sure you want to ${verb} Practical #${row.practicalNumber} (${row.practicalTitle}) for ${row.batchName}? Existing submissions, marks, and history will be preserved.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusyId(row.assignmentId);
+    try {
+      await adminSetAssignmentAvailability(row.assignmentId, nextOpen);
+      setSuccess(
+        `Practical #${row.practicalNumber} for ${row.batchName} is now ${nextOpen ? 'Enabled' : 'Disabled'}.`,
+      );
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function handleToggleArchive(row) {
+    const nextActive = !row.isPracticalActive;
+    const msg = nextActive
+      ? `Restore Practical #${row.practicalNumber} (${row.practicalTitle}) to active views?`
+      : `Archive Practical #${row.practicalNumber} (${row.practicalTitle})? It will be hidden from active student and practical management views while preserving all submissions, marks, feedback, and history.`;
+    if (!window.confirm(msg)) return;
+
+    setError('');
+    setSuccess('');
+    setBusyId(row.assignmentId);
+    try {
+      await adminSetPracticalArchiveStatus(row.practicalId, nextActive);
+      setSuccess(
+        `Practical #${row.practicalNumber} has been ${nextActive ? 'restored to active views' : 'archived (history preserved)'}.`,
+      );
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function handleConfirmDelete(e) {
+    e.preventDefault();
+    if (!deleteTarget || !deleteConfirmed) return;
+    setError('');
+    setSuccess('');
+    setBusyId(deleteTarget.assignmentId);
+    try {
+      const hasSubmissions = deleteTarget.totalAttempts > 0 || deleteTarget.evaluatedCount > 0;
+      await adminDeleteTestPractical(deleteTarget.assignmentId, hasSubmissions);
+      setSuccess(
+        `Permanently deleted test practical assignment #${deleteTarget.practicalNumber} (${deleteTarget.practicalTitle}) for ${deleteTarget.batchName}.`,
+      );
+      setDeleteTarget(null);
+      setDeleteConfirmed(false);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  if (loading) return <LoadingState message="Loading practical & assignment management…" />;
+
+  const allRows = computeAdminProgressRows(data ?? {});
+  const rows = filterAdminProgressRows(allRows, filters);
+
+  const uniqueTeachers = Array.from(
+    new Map(
+      (data?.allocations ?? [])
+        .filter((a) => a.profiles?.id)
+        .map((a) => [a.profiles.id, a.profiles]),
+    ).values(),
+  );
+
+  return (
+    <div>
+      <PageHeader
+        title="Practical & Assignment Management"
+        subtitle="Manage batch assignments, student availability, and submission/evaluation progress. Practical content is managed externally."
+      />
+      <Alert variant="error">{error}</Alert>
+      <Alert variant="success">{success}</Alert>
+
+      <div className="vll-card">
+        <div className="vll-form-grid" style={{ marginBottom: '0.75rem' }}>
+          <div className="vll-field">
+            <label htmlFor="pm-search">Search</label>
+            <input
+              id="pm-search"
+              className="vll-input"
+              placeholder="Practical, subject, batch, or teacher…"
+              value={filters.search}
+              onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+            />
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pm-year">Academic Year</label>
+            <select
+              id="pm-year"
+              className="vll-select"
+              value={filters.academicYearId}
+              onChange={(e) => setFilters((f) => ({ ...f, academicYearId: e.target.value }))}
+            >
+              <option value="">All Academic Years</option>
+              {(data?.academicYears ?? []).map((y) => (
+                <option key={y.id} value={y.id}>{y.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pm-batch">Batch</label>
+            <select
+              id="pm-batch"
+              className="vll-select"
+              value={filters.batchId}
+              onChange={(e) => setFilters((f) => ({ ...f, batchId: e.target.value }))}
+            >
+              <option value="">All Batches</option>
+              {(data?.batches ?? []).map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pm-subj">Subject</label>
+            <select
+              id="pm-subj"
+              className="vll-select"
+              value={filters.subjectId}
+              onChange={(e) => setFilters((f) => ({ ...f, subjectId: e.target.value }))}
+            >
+              <option value="">All Subjects</option>
+              {(data?.subjects ?? []).map((s) => (
+                <option key={s.id} value={s.id}>{s.code} — {s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pm-teacher">Allocated Teacher</label>
+            <select
+              id="pm-teacher"
+              className="vll-select"
+              value={filters.teacherId}
+              onChange={(e) => setFilters((f) => ({ ...f, teacherId: e.target.value }))}
+            >
+              <option value="">All Teachers</option>
+              {uniqueTeachers.map((t) => (
+                <option key={t.id} value={t.id}>{t.full_name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pm-pub">Publication Status</label>
+            <select
+              id="pm-pub"
+              className="vll-select"
+              value={filters.publicationStatus}
+              onChange={(e) => setFilters((f) => ({ ...f, publicationStatus: e.target.value }))}
+            >
+              <option value="">All</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+              <option value="archived">Version Archived</option>
+            </select>
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pm-arch">Lifecycle View</label>
+            <select
+              id="pm-arch"
+              className="vll-select"
+              value={filters.archiveStatus}
+              onChange={(e) => setFilters((f) => ({ ...f, archiveStatus: e.target.value }))}
+            >
+              <option value="active">Active</option>
+              <option value="archived">Archived</option>
+              <option value="">All (Active + Archived)</option>
+            </select>
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pm-avail">Availability Status</label>
+            <select
+              id="pm-avail"
+              className="vll-select"
+              value={filters.availability}
+              onChange={(e) => setFilters((f) => ({ ...f, availability: e.target.value }))}
+            >
+              <option value="">All</option>
+              <option value="enabled">Enabled</option>
+              <option value="disabled">Disabled</option>
+            </select>
+          </div>
+        </div>
+
+        {rows.length === 0 ? (
+          <EmptyState message="No practical assignments match the current filters." />
+        ) : (
+          <>
+            <div className="vll-desktop-table vll-table-wrap">
+              <table className="vll-table">
+                <thead>
+                  <tr>
+                    <th>No.</th>
+                    <th>Practical Title</th>
+                    <th>Subject</th>
+                    <th>Batch</th>
+                    <th>Allocated Teacher</th>
+                    <th>Max Marks</th>
+                    <th>Publication</th>
+                    <th>Availability</th>
+                    <th>Submission Progress</th>
+                    <th>Evaluation Progress</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.assignmentId}>
+                      <td><strong>#{r.practicalNumber}</strong></td>
+                      <td><strong>{r.practicalTitle}</strong></td>
+                      <td>{r.subjectCode}</td>
+                      <td>{r.batchName}</td>
+                      <td>{r.teacherName}</td>
+                      <td>{r.maxMarks}</td>
+                      <td><Badge variant="info">{r.publicationStatus}</Badge></td>
+                      <td>
+                        <div className="vll-actions" style={{ gap: '0.25rem' }}>
+                          <Badge variant={r.isOpen ? 'success' : 'danger'}>
+                            {r.isOpen ? 'Enabled' : 'Disabled'}
+                          </Badge>
+                          {!r.isPracticalActive && <Badge variant="neutral">Archived</Badge>}
+                        </div>
+                      </td>
+                      <td>
+                        {r.submittedCount} / {r.totalStudents} ({r.submissionPct}%)
+                      </td>
+                      <td>
+                        <Badge variant="success">{r.evaluatedCount} eval</Badge>{' '}
+                        <Badge variant={r.pendingEvaluationCount > 0 ? 'warning' : 'neutral'}>
+                          {r.pendingEvaluationCount} pending
+                        </Badge>
+                      </td>
+                      <td>
+                        <div className="vll-actions">
+                          <button
+                            type="button"
+                            className={`vll-btn vll-btn-sm ${r.isOpen ? 'vll-btn-secondary' : 'vll-btn-primary'}`}
+                            disabled={busyId === r.assignmentId}
+                            onClick={() => handleToggleAvailability(r)}
+                          >
+                            {r.isOpen ? 'Disable' : 'Enable'}
+                          </button>
+                          <Link
+                            className="vll-btn vll-btn-secondary vll-btn-sm"
+                            to={`/admin/progress/${r.assignmentId}`}
+                          >
+                            View Details
+                          </Link>
+                          <button
+                            type="button"
+                            className="vll-btn vll-btn-secondary vll-btn-sm"
+                            disabled={busyId === r.assignmentId}
+                            onClick={() => handleToggleArchive(r)}
+                          >
+                            {r.isPracticalActive ? 'Archive' : 'Restore'}
+                          </button>
+                          <button
+                            type="button"
+                            className="vll-btn vll-btn-danger vll-btn-sm"
+                            disabled={busyId === r.assignmentId}
+                            onClick={() => {
+                              setDeleteTarget(r);
+                              setDeleteConfirmed(false);
+                              setError('');
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="vll-mobile-cards">
+              {rows.map((r) => (
+                <div
+                  key={r.assignmentId}
+                  style={{
+                    border: '1px solid var(--color-border)',
+                    borderRadius: 'var(--radius-sm)',
+                    padding: '0.9rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <strong>#{r.practicalNumber}: {r.practicalTitle}</strong>
+                    <Badge variant={r.isOpen ? 'success' : 'danger'}>
+                      {r.isOpen ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  </div>
+                  <div className="vll-hint" style={{ margin: '0.25rem 0 0.5rem' }}>
+                    {r.subjectCode} · {r.batchName} · {r.teacherName} · Max {r.maxMarks}
+                  </div>
+                  <div style={{ fontSize: '0.86rem', marginBottom: '0.6rem' }}>
+                    Submitted: <strong>{r.submittedCount}/{r.totalStudents} ({r.submissionPct}%)</strong> ·
+                    Evaluated: <strong>{r.evaluatedCount}</strong> · Pending: <strong>{r.pendingEvaluationCount}</strong>
+                  </div>
+                  <div className="vll-actions">
+                    <button
+                      type="button"
+                      className={`vll-btn vll-btn-sm ${r.isOpen ? 'vll-btn-secondary' : 'vll-btn-primary'}`}
+                      disabled={busyId === r.assignmentId}
+                      onClick={() => handleToggleAvailability(r)}
+                    >
+                      {r.isOpen ? 'Disable' : 'Enable'}
+                    </button>
+                    <Link
+                      className="vll-btn vll-btn-secondary vll-btn-sm"
+                      to={`/admin/progress/${r.assignmentId}`}
+                    >
+                      View Details
+                    </Link>
+                    <button
+                      type="button"
+                      className="vll-btn vll-btn-secondary vll-btn-sm"
+                      disabled={busyId === r.assignmentId}
+                      onClick={() => handleToggleArchive(r)}
+                    >
+                      {r.isPracticalActive ? 'Archive' : 'Restore'}
+                    </button>
+                    <button
+                      type="button"
+                      className="vll-btn vll-btn-danger vll-btn-sm"
+                      disabled={busyId === r.assignmentId}
+                      onClick={() => {
+                        setDeleteTarget(r);
+                        setDeleteConfirmed(false);
+                        setError('');
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      <Modal
+        open={Boolean(deleteTarget)}
+        title={`Permanently Delete Test Practical — #${deleteTarget?.practicalNumber ?? ''}`}
+        onClose={() => setDeleteTarget(null)}
+      >
+        <Alert variant="error">{error}</Alert>
+        <form onSubmit={handleConfirmDelete} className="vll-grid" style={{ gap: '0.85rem' }}>
+          <div style={{ background: 'var(--color-bg-subtle)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
+            <div><strong>Practical:</strong> #{deleteTarget?.practicalNumber}: {deleteTarget?.practicalTitle}</div>
+            <div><strong>Subject:</strong> {deleteTarget?.subjectCode}</div>
+            <div><strong>Batch:</strong> {deleteTarget?.batchName}</div>
+            <div><strong>Associated Attempts / Submissions:</strong> {deleteTarget?.totalAttempts ?? 0}</div>
+          </div>
+
+          {(deleteTarget?.totalAttempts ?? 0) > 0 || (deleteTarget?.evaluatedCount ?? 0) > 0 ? (
+            <Alert variant="error">
+              Warning: This practical has {deleteTarget?.totalAttempts} student attempt(s) and {deleteTarget?.evaluatedCount} evaluated record(s). Deleting it permanently removes all associated attempts, responses, evaluations, marks, and feedback. For genuine academic records, use <strong>Archive</strong> instead.
+            </Alert>
+          ) : (
+            <Alert variant="warning">
+              Deletion is permanent and cannot be undone. Only delete dummy/test practicals.
+            </Alert>
+          )}
+
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+            <input
+              type="checkbox"
+              checked={deleteConfirmed}
+              onChange={(e) => setDeleteConfirmed(e.target.checked)}
+              required
+            />
+            <span>I understand this deletion is permanent and wish to remove this test practical data.</span>
+          </label>
+
+          <div className="vll-actions">
+            <button
+              type="submit"
+              className="vll-btn vll-btn-danger"
+              disabled={!deleteConfirmed || busyId === deleteTarget?.assignmentId}
+            >
+              {busyId === deleteTarget?.assignmentId ? 'Deleting…' : 'Permanently Delete'}
+            </button>
+            <button type="button" className="vll-btn vll-btn-secondary" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

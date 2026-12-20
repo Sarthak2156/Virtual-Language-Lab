@@ -2,11 +2,11 @@
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
-    "moduleResolution": "bundler",
+    "moduleResolution": "Bundler",
+    "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "strict": false,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+    "lib": ["ES2022", "DOM"]
   },
-  "include": ["./ambient.d.ts", "./**/*.ts"]
+  "include": ["./**/*.ts"]
 }

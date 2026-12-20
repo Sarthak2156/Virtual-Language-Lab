@@ -1,12 +1,18 @@
 project_id = "lsxhooeuqvumyjahclpu"
 
-[functions.student-onboarding]
-# Called during login before a user session JWT exists; validates enrollment
-# and credentials inside the function via service_role.
+[functions.student-login]
+# Called before a user session exists; validates credentials server-side via
+# Supabase Auth and enforces rate limiting. Never exposes synthetic Auth email.
 verify_jwt = false
 
-[functions.admin-provision-teacher]
+[functions.complete-password-change]
 verify_jwt = true
 
-[functions.admin-reset-student-password]
+[functions.admin-create-user]
+verify_jwt = true
+
+[functions.admin-reset-password]
+verify_jwt = true
+
+[functions.admin-delete-user]
 verify_jwt = true

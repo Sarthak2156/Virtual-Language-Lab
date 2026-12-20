@@ -1,0 +1,103 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const migrationsDir = path.resolve('supabase/migrations');
+const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
+const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
+
+describe('V2 SQL Migrations Static Security Audit', () => {
+  it('contains 19 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(19);
+  });
+
+  it('enables RLS on every public application table and revokes anon access', () => {
+    const expectedTables = [
+      'profiles',
+      'academic_years',
+      'batches',
+      'subjects',
+      'student_batch_memberships',
+      'teacher_subject_assignments',
+      'practicals',
+      'practical_versions',
+      'practical_activities',
+      'practical_assignments',
+      'student_attempts',
+      'attempt_responses',
+      'evaluations',
+      'activity_rubric_scores',
+      'resubmission_permissions',
+      'password_reset_requests',
+      'notifications',
+      'audit_logs',
+    ];
+    for (const tbl of expectedTables) {
+      expect(allSql).toMatch(new RegExp(`alter table public\\.${tbl} enable row level security;`, 'i'));
+    }
+    expect(allSql).toMatch(/revoke all on all tables in schema public from anon;/i);
+  });
+
+  it('protects answer keys from student access and enforces immutability', () => {
+    const viewBlock = allSql.match(/create or replace view public\.student_practical_activities[\s\S]*?;/i)?.[0] ?? '';
+    expect(viewBlock).toBeTruthy();
+    expect(viewBlock).not.toMatch(/answer_key_json/i);
+    expect(allSql).not.toMatch(/create policy .*student.* on public\.practical_activities/i);
+    expect(allSql).toMatch(/create trigger pv_protect_published/i);
+    expect(allSql).toMatch(/create trigger pa_protect_published/i);
+  });
+
+  it('enforces single active batch per student, single active teacher per (batch, subject), and single draft attempt', () => {
+    expect(allSql).toMatch(/sbm_one_active_per_student_uidx[\s\S]*?where is_active = true/i);
+    expect(allSql).toMatch(/tsa_one_active_per_batch_subject_uidx[\s\S]*?\(batch_id, subject_id\)[\s\S]*?where is_active = true/i);
+    expect(allSql).toMatch(/sa_one_in_progress_per_student_assignment_uidx[\s\S]*?where status = 'in_progress'/i);
+  });
+
+  it('enforces tamper-resistant audit logs and mandatory password-change RLS gating', () => {
+    expect(allSql).toMatch(/create trigger audit_logs_immutable/i);
+    expect(allSql).not.toMatch(/create policy .*insert.* on public\.audit_logs/i);
+    expect(allSql).toMatch(/private\.is_active_and_password_current\(\)/i);
+    expect(allSql).not.toMatch(/password_plain|plaintext_password|temp_password\s+text/i);
+  });
+
+  it('enforces audit hardening: service_role-only rate-limit RPCs, rubric validation, and soft-deactivation policies', () => {
+    expect(allSql).toMatch(/revoke all on function public\.check_and_bump_rate_limit\(text, integer, integer\) from public, anon, authenticated;/i);
+    expect(allSql).toMatch(/grant execute on function public\.check_and_bump_rate_limit\(text, integer, integer\) to service_role;/i);
+    expect(allSql).toMatch(/Published evaluations cannot be reverted to draft/i);
+    expect(allSql).toMatch(/Rubric activity does not belong to this attempt/i);
+    expect(allSql).toMatch(/drop policy if exists batches_manage_admin on public\.batches;/i);
+    expect(allSql).toMatch(/create or replace function public\.create_academic_year_safe/i);
+    expect(allSql).toMatch(/grant all on all tables in schema public to service_role;/i);
+    expect(allSql).toMatch(/grant select, insert, update on table public\.batches to authenticated;/i);
+    expect(allSql).toMatch(/grant select, insert, update on table public\.academic_years to authenticated;/i);
+    expect(allSql).toMatch(/grant select, insert, update, delete on table public\.notifications to authenticated;/i);
+    expect(allSql).toMatch(/grant select on table public\.audit_logs to authenticated;/i);
+    expect(allSql).toMatch(/create trigger notifications_protect_columns/i);
+    expect(allSql).not.toMatch(/using\s*\(\s*true\s*\)/i);
+    expect(allSql).not.toMatch(/with check\s*\(\s*true\s*\)/i);
+    expect(allSql).toMatch(/create or replace function public\.update_own_student_profile/i);
+    expect(allSql).toMatch(/perform set_config\('vll\.approved_student_profile_update', 'true', true\);/i);
+    expect(allSql).toMatch(/if not \(v_via_student_rpc = 'true' and old\.role = 'student'\) then/i);
+    expect(allSql).toMatch(/create or replace function public\.set_practical_assignment_availability/i);
+    expect(allSql).toMatch(/This practical is currently disabled by the administrator/i);
+    expect(allSql).toMatch(/create or replace function public\.set_practical_archive_status/i);
+    expect(allSql).toMatch(/create or replace function public\.delete_test_practical_assignment/i);
+    expect(allSql).toMatch(/revoke all on function public\.delete_test_user_profile\(uuid, uuid, boolean\) from public, anon, authenticated;/i);
+    expect(allSql).toMatch(/grant execute on function public\.delete_test_user_profile\(uuid, uuid, boolean\) to service_role;/i);
+    expect(allSql).toMatch(/create or replace function public\.set_batch_archive_status/i);
+    expect(allSql).toMatch(/create or replace function public\.get_batch_delete_preview/i);
+    expect(allSql).toMatch(/create or replace function public\.delete_test_batch/i);
+    expect(allSql).toMatch(/Cannot assign or open a practical for an archived batch/i);
+    expect(allSql).toMatch(/create or replace function public\.set_academic_year_archive_status/i);
+    expect(allSql).toMatch(/create or replace function public\.get_academic_year_delete_preview/i);
+    expect(allSql).toMatch(/create or replace function public\.delete_test_academic_year/i);
+    expect(allSql).toMatch(/create or replace function public\.set_subject_archive_status/i);
+    expect(allSql).toMatch(/create or replace function public\.get_subject_delete_preview/i);
+    expect(allSql).toMatch(/create or replace function public\.delete_test_subject/i);
+    expect(allSql).toMatch(/create or replace function public\.set_teacher_allocation_archive_status/i);
+    expect(allSql).toMatch(/create or replace function public\.get_teacher_allocation_delete_preview/i);
+    expect(allSql).toMatch(/create or replace function public\.delete_test_teacher_allocation/i);
+    expect(allSql).toMatch(/Cannot create or move a batch under an archived academic year/i);
+    expect(allSql).toMatch(/Cannot restore because an active teacher allocation already exists for this batch and subject/i);
+  });
+});
