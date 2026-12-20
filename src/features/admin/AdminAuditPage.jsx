@@ -29,22 +29,41 @@ export default function AdminAuditPage() {
         {logs.length === 0 ? (
           <EmptyState message="No audit records yet." />
         ) : (
-          <div className="vll-table-wrap">
-            <table className="vll-table">
-              <thead><tr><th>Timestamp</th><th>Action</th><th>Actor</th><th>Target</th><th>Metadata</th></tr></thead>
-              <tbody>
-                {logs.map((log) => (
-                  <tr key={log.id}>
-                    <td className="vll-hint">{formatDateTime(log.created_at)}</td>
-                    <td><Badge variant="info">{log.action}</Badge></td>
-                    <td>{log.profiles ? `${log.profiles.full_name} (${log.profiles.role})` : 'System'}</td>
-                    <td>{log.target_type}</td>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>{JSON.stringify(log.metadata_json)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className="vll-desktop-table vll-table-wrap">
+              <table className="vll-table">
+                <thead><tr><th>Timestamp</th><th>Action</th><th>Actor</th><th>Target</th><th>Metadata</th></tr></thead>
+                <tbody>
+                  {logs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="vll-hint">{formatDateTime(log.created_at)}</td>
+                      <td><Badge variant="info">{log.action}</Badge></td>
+                      <td>{log.profiles ? `${log.profiles.full_name} (${log.profiles.role})` : 'System'}</td>
+                      <td>{log.target_type}</td>
+                      <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', wordBreak: 'break-word' }}>{JSON.stringify(log.metadata_json)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="vll-mobile-cards">
+              {logs.map((log) => (
+                <div key={log.id} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '0.85rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <Badge variant="info">{log.action}</Badge>
+                    <span className="vll-hint">{formatDateTime(log.created_at)}</span>
+                  </div>
+                  <div style={{ fontSize: '0.86rem', margin: '0.35rem 0' }}>
+                    <strong>{log.profiles ? `${log.profiles.full_name} (${log.profiles.role})` : 'System'}</strong> · {log.target_type}
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', wordBreak: 'break-word', color: 'var(--color-text-secondary)' }}>
+                    {JSON.stringify(log.metadata_json)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
     </div>

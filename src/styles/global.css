@@ -13,6 +13,7 @@ body {
   color: var(--color-text-primary);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 a {
@@ -46,12 +47,13 @@ a:focus-visible {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }
 
 .vll-topbar {
   background: var(--color-primary);
   color: #fff;
-  padding: 0.65rem 1.25rem;
+  padding: max(0.65rem, env(safe-area-inset-top)) 1.25rem 0.65rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -60,6 +62,42 @@ a:focus-visible {
   position: sticky;
   top: 0;
   z-index: 30;
+}
+
+.vll-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.vll-topbar-user {
+  font-size: 0.84rem;
+  color: #eef2fc;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vll-portal-current {
+  font-weight: 500;
+  color: var(--color-navy-dark);
+}
+
+.vll-drawer-backdrop {
+  display: none;
+}
+
+.vll-drawer-header,
+.vll-drawer-footer {
+  display: none;
+}
+
+.vll-drawer-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
 .vll-portal-banner {
@@ -165,6 +203,7 @@ a:focus-visible {
 
 .vll-main {
   flex: 1;
+  min-width: 0;
   padding: 1.5rem;
   max-width: 1200px;
   width: 100%;
@@ -183,6 +222,7 @@ a:focus-visible {
 
 /* Cards & Grids */
 .vll-card {
+  min-width: 0;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -598,16 +638,31 @@ a:focus-visible {
   font-size: 0.92rem;
 }
 
-/* Responsive (Mobile-First 360px+) */
+/* Responsive (Mobile-First 320px+) */
 @media (max-width: 820px) {
   .vll-mobile-menu-btn {
     display: inline-flex;
     min-height: var(--touch-target);
     align-items: center;
+    font-size: 0.85rem;
+    font-weight: 600;
+    flex-shrink: 0;
   }
 
   .vll-topbar {
-    padding: 0.55rem 0.85rem;
+    padding: max(0.5rem, env(safe-area-inset-top)) 0.75rem 0.5rem;
+  }
+
+  .vll-portal-banner {
+    padding: 0.65rem 0.85rem;
+  }
+
+  .vll-portal-banner-title {
+    font-size: 0.96rem;
+  }
+
+  .vll-brand {
+    gap: 0.5rem;
   }
 
   .vll-brand img {
@@ -615,28 +670,91 @@ a:focus-visible {
     height: 34px;
   }
 
+  .vll-brand-title {
+    font-size: 0.92rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .vll-brand-sub {
     display: none;
   }
 
+  .vll-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(23, 36, 59, 0.48);
+    z-index: 38;
+  }
+
   .vll-sidebar {
     position: fixed;
-    top: 58px;
+    top: 0;
     left: 0;
     bottom: 0;
-    z-index: 40;
+    width: min(290px, 85vw);
+    z-index: 45;
+    padding: max(0.9rem, env(safe-area-inset-top)) 0.75rem max(1rem, env(safe-area-inset-bottom));
     transform: translateX(-100%);
     transition: transform 0.2s ease;
     box-shadow: var(--shadow-md);
+    overflow-y: auto;
+    justify-content: space-between;
   }
 
   .vll-sidebar.open {
     transform: translateX(0);
   }
 
+  .vll-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.75rem;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid var(--color-sidebar-divider);
+  }
+
+  .vll-drawer-user {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--color-navy-dark);
+  }
+
+  .vll-drawer-role {
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+  }
+
+  .vll-drawer-links {
+    flex: 1;
+  }
+
+  .vll-drawer-footer {
+    display: block;
+    padding-top: 0.75rem;
+    margin-top: 0.75rem;
+    border-top: 1px solid var(--color-sidebar-divider);
+  }
+
+  .vll-nav-link {
+    min-height: var(--touch-target);
+  }
+
   .vll-main {
     padding: 0.85rem;
-    padding-bottom: 4.5rem;
+    padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  }
+
+  .vll-card {
+    padding: 1rem;
+  }
+
+  .vll-page-title {
+    font-size: 1.25rem;
   }
 
   .vll-desktop-table {
@@ -648,16 +766,76 @@ a:focus-visible {
     gap: 0.75rem;
   }
 
-  .vll-btn {
+  .vll-btn,
+  .vll-tab,
+  .vll-input,
+  .vll-select {
     min-height: var(--touch-target);
   }
 
+  .vll-input,
+  .vll-select,
+  .vll-textarea {
+    font-size: 16px;
+  }
+
+  .vll-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .vll-tab {
+    flex-shrink: 0;
+  }
+
   .vll-sticky-actions {
-    position: sticky;
-    bottom: 0;
-    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding-top: 0.75rem;
     border-top: 1px solid var(--color-border);
-    padding: 0.75rem 0;
-    z-index: 20;
+  }
+
+  .vll-sticky-actions .vll-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .vll-topbar-user {
+    display: none;
+  }
+
+  .vll-grid-2,
+  .vll-grid-3,
+  .vll-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vll-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .vll-stat {
+    padding: 0.8rem 0.85rem;
+  }
+
+  .vll-stat-value {
+    font-size: 1.4rem;
+  }
+
+  .vll-auth-page {
+    padding: 0.85rem;
+  }
+
+  .vll-auth-card {
+    padding: 1.25rem;
+  }
+
+  .vll-modal {
+    padding: 1rem;
+    max-height: 88dvh;
   }
 }

@@ -381,7 +381,7 @@ export default function AdminAcademicsPage() {
             </div>
             {filteredAllocations.length === 0 ? <EmptyState message={`No ${allocFilter === 'all' ? '' : `${allocFilter} `}teacher allocations found.`} /> : (
               <>
-                <div className="vll-table-wrap">
+                <div className="vll-desktop-table vll-table-wrap">
                   <table className="vll-table">
                     <thead>
                       <tr>
@@ -499,7 +499,7 @@ export default function AdminAcademicsPage() {
               <EmptyState message={`No ${batchFilter === 'all' ? '' : `${batchFilter} `}batches found.`} />
             ) : (
               <>
-                <div className="vll-table-wrap">
+                <div className="vll-desktop-table vll-table-wrap">
                   <table className="vll-table">
                     <thead>
                       <tr>
@@ -637,7 +637,7 @@ export default function AdminAcademicsPage() {
             </div>
             {filteredSubjects.length === 0 ? <EmptyState message={`No ${subjectFilter === 'all' ? '' : `${subjectFilter} `}subjects found.`} /> : (
               <>
-                <div className="vll-table-wrap">
+                <div className="vll-desktop-table vll-table-wrap">
                   <table className="vll-table">
                     <thead><tr><th>Code</th><th>Name</th><th>Semester</th><th>Status</th><th>Actions</th></tr></thead>
                     <tbody>
@@ -739,7 +739,7 @@ export default function AdminAcademicsPage() {
             </div>
             {filteredYears.length === 0 ? <EmptyState message={`No ${yearFilter === 'all' ? '' : `${yearFilter} `}academic years found.`} /> : (
               <>
-                <div className="vll-table-wrap">
+                <div className="vll-desktop-table vll-table-wrap">
                   <table className="vll-table">
                     <thead><tr><th>Label</th><th>Start</th><th>End</th><th>Status</th><th>Current</th><th>Actions</th></tr></thead>
                     <tbody>

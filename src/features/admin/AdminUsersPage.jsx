@@ -438,7 +438,7 @@ export default function AdminUsersPage() {
           <h2 style={{ marginTop: 0, fontSize: '1.05rem', color: 'var(--color-navy)' }}>
             Pending Password Reset Requests ({pendingResets.length})
           </h2>
-          <div className="vll-table-wrap">
+          <div className="vll-desktop-table vll-table-wrap">
             <table className="vll-table">
               <thead>
                 <tr>
@@ -474,6 +474,30 @@ export default function AdminUsersPage() {
               </tbody>
             </table>
           </div>
+          <div className="vll-mobile-cards">
+            {pendingResets.map((req) => {
+              const target = state.profiles.find((p) => p.id === req.user_id);
+              return (
+                <div key={req.id} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '0.85rem' }}>
+                  <div><strong>{req.identifier_submitted}</strong> {target ? `(${target.full_name})` : ''}</div>
+                  <div className="vll-hint" style={{ margin: '0.25rem 0 0.55rem' }}>{formatDateTime(req.created_at)}</div>
+                  {target && (
+                    <button
+                      type="button"
+                      className="vll-btn vll-btn-primary"
+                      style={{ width: '100%' }}
+                      onClick={() => {
+                        setResetTarget({ ...target, requestId: req.id });
+                        setResetTempPwd(generateTempPassword());
+                      }}
+                    >
+                      Issue Temp Password
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -497,85 +521,154 @@ export default function AdminUsersPage() {
         {filtered.length === 0 ? (
           <EmptyState message="No users match the current filter." />
         ) : (
-          <div className="vll-table-wrap">
-            <table className="vll-table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Role</th>
-                  <th>Enrollment / Email</th>
-                  <th>Active Batch</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((u) => {
-                  const batch = u.role === 'student' ? activeBatchForStudent(u.id) : null;
-                  return (
-                    <tr key={u.id}>
-                      <td><strong>{u.full_name}</strong>{u.department && <div className="vll-hint">{u.department}</div>}</td>
-                      <td><Badge variant="info">{u.role}</Badge></td>
-                      <td>
-                        {u.enrollment_number && <div><strong>{u.enrollment_number}</strong></div>}
-                        <div className="vll-hint">{u.email || (u.role === 'student' ? 'No email (optional)' : '—')}</div>
-                      </td>
-                      <td>{u.role === 'student' ? (batch ? `${batch.name} (Sem ${batch.semester})` : 'Unassigned') : '—'}</td>
-                      <td>
-                        <div className="vll-actions" style={{ gap: '0.25rem' }}>
-                          <Badge variant={u.is_active ? 'success' : 'danger'}>{u.is_active ? 'Active' : 'Inactive'}</Badge>
-                          {u.must_change_password && <Badge variant="warning">Temp Pwd</Badge>}
-                        </div>
-                      </td>
-                      <td>
-                        <div className="vll-actions">
-                          <button
-                            type="button"
-                            className="vll-btn vll-btn-secondary vll-btn-sm"
-                            onClick={() => {
-                              setResetTarget(u);
-                              setResetTempPwd(generateTempPassword());
-                            }}
-                          >
-                            Reset Password
-                          </button>
-                          {u.role === 'student' && (
+          <>
+            <div className="vll-desktop-table vll-table-wrap">
+              <table className="vll-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Role</th>
+                    <th>Enrollment / Email</th>
+                    <th>Active Batch</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((u) => {
+                    const batch = u.role === 'student' ? activeBatchForStudent(u.id) : null;
+                    return (
+                      <tr key={u.id}>
+                        <td><strong>{u.full_name}</strong>{u.department && <div className="vll-hint">{u.department}</div>}</td>
+                        <td><Badge variant="info">{u.role}</Badge></td>
+                        <td>
+                          {u.enrollment_number && <div><strong>{u.enrollment_number}</strong></div>}
+                          <div className="vll-hint">{u.email || (u.role === 'student' ? 'No email (optional)' : '—')}</div>
+                        </td>
+                        <td>{u.role === 'student' ? (batch ? `${batch.name} (Sem ${batch.semester})` : 'Unassigned') : '—'}</td>
+                        <td>
+                          <div className="vll-actions" style={{ gap: '0.25rem' }}>
+                            <Badge variant={u.is_active ? 'success' : 'danger'}>{u.is_active ? 'Active' : 'Inactive'}</Badge>
+                            {u.must_change_password && <Badge variant="warning">Temp Pwd</Badge>}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="vll-actions">
                             <button
                               type="button"
                               className="vll-btn vll-btn-secondary vll-btn-sm"
                               onClick={() => {
-                                setTransferTarget(u);
-                                setTransferBatchId(batch?.id ?? '');
-                                setTransferReason('');
+                                setResetTarget(u);
+                                setResetTempPwd(generateTempPassword());
                               }}
                             >
-                              Transfer Batch
+                              Reset Password
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            className="vll-btn vll-btn-secondary vll-btn-sm"
-                            onClick={() => handleToggleActive(u)}
-                          >
-                            {u.is_active ? 'Deactivate' : 'Reactivate'}
-                          </button>
-                          {u.id !== currentAdmin?.id && (
+                            {u.role === 'student' && (
+                              <button
+                                type="button"
+                                className="vll-btn vll-btn-secondary vll-btn-sm"
+                                onClick={() => {
+                                  setTransferTarget(u);
+                                  setTransferBatchId(batch?.id ?? '');
+                                  setTransferReason('');
+                                }}
+                              >
+                                Transfer Batch
+                              </button>
+                            )}
                             <button
                               type="button"
-                              className="vll-btn vll-btn-danger vll-btn-sm"
-                              onClick={() => openDeleteUserModal(u)}
+                              className="vll-btn vll-btn-secondary vll-btn-sm"
+                              onClick={() => handleToggleActive(u)}
                             >
-                              Delete User
+                              {u.is_active ? 'Deactivate' : 'Reactivate'}
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            {u.id !== currentAdmin?.id && (
+                              <button
+                                type="button"
+                                className="vll-btn vll-btn-danger vll-btn-sm"
+                                onClick={() => openDeleteUserModal(u)}
+                              >
+                                Delete User
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="vll-mobile-cards">
+              {filtered.map((u) => {
+                const batch = u.role === 'student' ? activeBatchForStudent(u.id) : null;
+                return (
+                  <div key={u.id} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '0.9rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                      <div>
+                        <strong>{u.full_name}</strong>
+                        {u.department && <div className="vll-hint">{u.department}</div>}
+                      </div>
+                      <Badge variant="info">{u.role}</Badge>
+                    </div>
+                    <div className="vll-hint" style={{ margin: '0.3rem 0', wordBreak: 'break-word' }}>
+                      {u.enrollment_number ? `${u.enrollment_number} · ` : ''}
+                      {u.email || (u.role === 'student' ? 'No email' : '—')}
+                      {u.role === 'student' ? ` · Batch: ${batch ? `${batch.name} (Sem ${batch.semester})` : 'Unassigned'}` : ''}
+                    </div>
+                    <div className="vll-actions" style={{ gap: '0.3rem', marginBottom: '0.6rem' }}>
+                      <Badge variant={u.is_active ? 'success' : 'danger'}>{u.is_active ? 'Active' : 'Inactive'}</Badge>
+                      {u.must_change_password && <Badge variant="warning">Temp Pwd</Badge>}
+                    </div>
+                    <div className="vll-actions" style={{ gap: '0.4rem' }}>
+                      <button
+                        type="button"
+                        className="vll-btn vll-btn-secondary vll-btn-sm"
+                        onClick={() => {
+                          setResetTarget(u);
+                          setResetTempPwd(generateTempPassword());
+                        }}
+                      >
+                        Reset Password
+                      </button>
+                      {u.role === 'student' && (
+                        <button
+                          type="button"
+                          className="vll-btn vll-btn-secondary vll-btn-sm"
+                          onClick={() => {
+                            setTransferTarget(u);
+                            setTransferBatchId(batch?.id ?? '');
+                            setTransferReason('');
+                          }}
+                        >
+                          Transfer Batch
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="vll-btn vll-btn-secondary vll-btn-sm"
+                        onClick={() => handleToggleActive(u)}
+                      >
+                        {u.is_active ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                      {u.id !== currentAdmin?.id && (
+                        <button
+                          type="button"
+                          className="vll-btn vll-btn-danger vll-btn-sm"
+                          onClick={() => openDeleteUserModal(u)}
+                        >
+                          Delete User
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 

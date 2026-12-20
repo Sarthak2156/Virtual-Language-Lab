@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
 
 const NAV_BY_ROLE = {
@@ -38,11 +38,36 @@ const ROLE_PORTAL_LABEL = {
 export default function PortalLayout({ children }) {
   const { profile, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const navItems = NAV_BY_ROLE[profile?.role] ?? [];
+  const currentItem = navItems.find((item) =>
+    item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
+  );
+
+  // Close drawer after navigation
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  // Prevent background page scrolling and allow Escape key to close drawer
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   async function handleLogout() {
+    setMenuOpen(false);
     await logout();
     navigate('/login', { replace: true });
   }
@@ -57,8 +82,9 @@ export default function PortalLayout({ children }) {
             onClick={() => setMenuOpen((o) => !o)}
             aria-label="Toggle navigation menu"
             aria-expanded={menuOpen}
+            aria-controls="vll-primary-nav"
           >
-            Menu
+            {menuOpen ? 'Close' : 'Menu'}
           </button>
           <img src="/college-logo.png" alt="Government Polytechnic, Chhatrapati Sambhajinagar logo" />
           <div className="vll-brand-text">
@@ -66,10 +92,8 @@ export default function PortalLayout({ children }) {
             <span className="vll-brand-sub">Government Polytechnic, Chhatrapati Sambhajinagar</span>
           </div>
         </div>
-        <div className="vll-actions" style={{ alignItems: 'center' }}>
-          <span style={{ fontSize: '0.84rem', color: '#eef2fc' }}>
-            {profile?.full_name}
-          </span>
+        <div className="vll-topbar-actions">
+          <span className="vll-topbar-user">{profile?.full_name}</span>
           <button type="button" className="vll-btn vll-btn-ghost vll-btn-sm" onClick={handleLogout}>
             Sign Out
           </button>
@@ -77,25 +101,63 @@ export default function PortalLayout({ children }) {
       </header>
 
       <div className="vll-portal-banner">
-        <p className="vll-portal-banner-title">{ROLE_PORTAL_LABEL[profile?.role] ?? 'Virtual Language Lab'}</p>
+        <p className="vll-portal-banner-title">
+          {ROLE_PORTAL_LABEL[profile?.role] ?? 'Virtual Language Lab'}
+          {currentItem ? <span className="vll-portal-current"> · {currentItem.label}</span> : null}
+        </p>
         <span className="vll-portal-banner-meta">
           Role: {String(profile?.role ?? '').toUpperCase()}
         </span>
       </div>
 
+      {menuOpen && (
+        <div
+          className="vll-drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
+
       <div className="vll-body">
-        <nav className={`vll-sidebar ${menuOpen ? 'open' : ''}`} aria-label="Primary navigation">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => `vll-nav-link ${isActive ? 'active' : ''}`}
+        <nav
+          id="vll-primary-nav"
+          className={`vll-sidebar ${menuOpen ? 'open' : ''}`}
+          aria-label="Primary navigation"
+        >
+          <div className="vll-drawer-header">
+            <div>
+              <div className="vll-drawer-user">{profile?.full_name || 'User'}</div>
+              <div className="vll-drawer-role">{ROLE_PORTAL_LABEL[profile?.role] ?? 'Portal'}</div>
+            </div>
+            <button
+              type="button"
+              className="vll-btn vll-btn-secondary vll-btn-sm"
               onClick={() => setMenuOpen(false)}
+              aria-label="Close navigation menu"
             >
-              {item.label}
-            </NavLink>
-          ))}
+              Close
+            </button>
+          </div>
+
+          <div className="vll-drawer-links">
+            {navItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => `vll-nav-link ${isActive ? 'active' : ''}`}
+                onClick={() => setMenuOpen(false)}
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </div>
+
+          <div className="vll-drawer-footer">
+            <button type="button" className="vll-btn vll-btn-secondary" style={{ width: '100%' }} onClick={handleLogout}>
+              Sign Out
+            </button>
+          </div>
         </nav>
 
         <main className="vll-main">{children}</main>

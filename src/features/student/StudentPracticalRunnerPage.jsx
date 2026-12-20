@@ -203,7 +203,7 @@ export default function StudentPracticalRunnerPage() {
       {attempts.length > 1 && (
         <div className="vll-card" style={{ marginTop: '1rem' }}>
           <h2 style={{ marginTop: 0, fontSize: '1rem', color: 'var(--color-navy)' }}>Attempt History</h2>
-          <div className="vll-table-wrap">
+          <div className="vll-desktop-table vll-table-wrap">
             <table className="vll-table">
               <thead><tr><th>Attempt</th><th>Status</th><th>Auto Score</th><th>Submitted</th></tr></thead>
               <tbody>
@@ -217,6 +217,22 @@ export default function StudentPracticalRunnerPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+          <div className="vll-mobile-cards">
+            {attempts.map((a) => (
+              <div key={a.id} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '0.8rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                  <strong>Attempt #{a.attempt_number}</strong>
+                  <div className="vll-actions" style={{ gap: '0.25rem' }}>
+                    <Badge variant="neutral">{a.status}</Badge>
+                    {a.is_late && <Badge variant="danger">Late</Badge>}
+                  </div>
+                </div>
+                <div className="vll-hint" style={{ marginTop: '0.25rem' }}>
+                  Auto Score: {a.auto_score ?? '—'} · Submitted: {formatDateTime(a.submitted_at)}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
