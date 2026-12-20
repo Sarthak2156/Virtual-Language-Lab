@@ -62,7 +62,7 @@ export async function extractEdgeFunctionError(error, functionName) {
   }
   const name = String(error.name ?? '');
   if (name === 'FunctionsFetchError') {
-    return `Unable to reach the ${functionName} service. Verify your staging Supabase configuration.`;
+    return `Unable to reach the ${functionName} service. Verify VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY, and that ${functionName} is deployed with ALLOWED_ORIGIN including this site.`;
   }
   if (name === 'FunctionsRelayError') {
     return `Relay error calling ${functionName}. Please try again shortly.`;

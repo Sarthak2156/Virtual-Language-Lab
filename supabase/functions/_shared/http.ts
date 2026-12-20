@@ -15,13 +15,20 @@ export function parseAllowedOrigins(raw: string): string[] {
 export function resolveAllowedOrigin(req: Request, allowedOrigins: string[]): string | null {
   const origin = req.headers.get('Origin')?.trim() ?? '';
   if (!origin) return allowedOrigins[0] ?? DEFAULT_ALLOWED_ORIGINS[0];
-  return allowedOrigins.includes(origin) ? origin : null;
+  if (allowedOrigins.includes(origin)) return origin;
+  if (
+    allowedOrigins.includes('https://virtual-language-lab.netlify.app') &&
+    /^https:\/\/[a-z0-9-]+--virtual-language-lab\.netlify\.app$/i.test(origin)
+  ) {
+    return origin;
+  }
+  return null;
 }
 
 export function buildCorsHeaders(allowedOrigin: string): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': allowedOrigin,
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-api-version',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     Vary: 'Origin',
   };

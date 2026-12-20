@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetSession, mockRefreshSession, mockInvoke } = vi.hoisted(() => ({
+const { mockGetSession, mockRefreshSession, mockInvoke, mockSignInWithPassword, mockSetSession, mockFrom } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
   mockRefreshSession: vi.fn(),
   mockInvoke: vi.fn(),
+  mockSignInWithPassword: vi.fn(),
+  mockSetSession: vi.fn(),
+  mockFrom: vi.fn(),
 }));
 
 vi.mock('../../src/lib/supabaseClient.js', () => ({
@@ -12,10 +15,13 @@ vi.mock('../../src/lib/supabaseClient.js', () => ({
     auth: {
       getSession: mockGetSession,
       refreshSession: mockRefreshSession,
+      signInWithPassword: mockSignInWithPassword,
+      setSession: mockSetSession,
     },
     functions: {
       invoke: mockInvoke,
     },
+    from: mockFrom,
   },
 }));
 
@@ -24,6 +30,7 @@ import {
   adminCreateUser,
   adminResetPassword,
   completePasswordChange,
+  loginWithIdentifier,
 } from '../../src/lib/api.js';
 
 describe('Authenticated Edge Function Invocation Headers', () => {
@@ -104,5 +111,61 @@ describe('Authenticated Edge Function Invocation Headers', () => {
     await expect(
       adminCreateUser({ role: 'student', fullName: 'S1', enrollmentNumber: '246009', tempPassword: 'Strong@2026' }),
     ).rejects.toThrow(/session has expired/i);
+  });
+
+  it('routes student enrollment login to student-login Edge Function without calling signInWithPassword directly', async () => {
+    mockInvoke.mockResolvedValueOnce({
+      data: {
+        session: { access_token: 'stu-acc', refresh_token: 'stu-ref' },
+        user: { id: 'stu-1' },
+      },
+      error: null,
+    });
+    mockSetSession.mockResolvedValueOnce({
+      data: { user: { id: 'stu-1' }, session: { access_token: 'stu-acc' } },
+      error: null,
+    });
+    mockFrom.mockReturnValueOnce({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: { id: 'stu-1', role: 'student', enrollment_number: '246009', is_active: true },
+            error: null,
+          }),
+        }),
+      }),
+    });
+
+    const result = await loginWithIdentifier(' 246009 ', 'Temp@1234');
+    expect(mockSignInWithPassword).not.toHaveBeenCalled();
+    expect(mockInvoke).toHaveBeenCalledWith('student-login', {
+      body: { enrollmentNumber: '246009', password: 'Temp@1234' },
+    });
+    expect(result.profile.role).toBe('student');
+  });
+
+  it('routes staff email login to auth.signInWithPassword directly', async () => {
+    mockSignInWithPassword.mockResolvedValueOnce({
+      data: { user: { id: 'adm-1' }, session: { access_token: 'adm-acc' } },
+      error: null,
+    });
+    mockFrom.mockReturnValueOnce({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: { id: 'adm-1', role: 'admin', is_active: true },
+            error: null,
+          }),
+        }),
+      }),
+    });
+
+    const result = await loginWithIdentifier('Admin@GPCS.edu', 'Admin@1234');
+    expect(mockInvoke).not.toHaveBeenCalled();
+    expect(mockSignInWithPassword).toHaveBeenCalledWith({
+      email: 'admin@gpcs.edu',
+      password: 'Admin@1234',
+    });
+    expect(result.profile.role).toBe('admin');
   });
 });

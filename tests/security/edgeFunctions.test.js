@@ -92,6 +92,15 @@ describe('V2 Edge Function Security Tests', () => {
       postJson({ enrollmentNumber: '246009', password: 'x' }, { Origin: 'https://evil.example' }),
     );
     expect(res.status).toBe(403);
+
+    const previewPreflight = await handler(
+      new Request('https://example.supabase.co/functions/v1/student-login', {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://rebuild-v2-clean--virtual-language-lab.netlify.app' },
+      }),
+    );
+    expect(previewPreflight.status).toBe(204);
+    expect(previewPreflight.headers.get('Access-Control-Allow-Headers')).toContain('x-supabase-api-version');
   });
 
   it('complete-password-change leaves must_change_password uncleared if Auth update fails', async () => {
