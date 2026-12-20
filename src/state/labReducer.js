@@ -82,6 +82,13 @@ export function labReducer(state, action) {
       };
     }
 
+    case 'PREVIOUS_QUESTION': {
+      return {
+        ...state,
+        currentQuestionIndex: Math.max(0, state.currentQuestionIndex - 1),
+      };
+    }
+
     case 'NEXT_QUESTION': {
       const total = Math.max(0, action.totalQuestions ?? 0);
       const nextIndex = state.currentQuestionIndex + 1;

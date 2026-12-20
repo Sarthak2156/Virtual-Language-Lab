@@ -1,0 +1,12 @@
+project_id = "lsxhooeuqvumyjahclpu"
+
+[functions.student-onboarding]
+# Called during login before a user session JWT exists; validates enrollment
+# and credentials inside the function via service_role.
+verify_jwt = false
+
+[functions.admin-provision-teacher]
+verify_jwt = true
+
+[functions.admin-reset-student-password]
+verify_jwt = true

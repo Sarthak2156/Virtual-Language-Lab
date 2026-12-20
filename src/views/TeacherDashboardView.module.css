@@ -1,7 +1,7 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 .heroCard,
@@ -24,9 +24,15 @@
   gap: var(--space-3);
 }
 
+.heroButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .title {
   margin: var(--space-2) 0 var(--space-1);
-  font-size: 1.5rem;
+  font-size: 1.4rem;
 }
 
 .subtitle {
@@ -35,7 +41,6 @@
 }
 
 .outlineButton {
-  align-self: flex-start;
   min-height: var(--touch-target);
   padding: 0 var(--space-4);
   border-radius: var(--radius-md);
@@ -44,17 +49,28 @@
   font-weight: 600;
 }
 
-.errorBanner {
+.errorBanner,
+.successBanner {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
-  border: 1px solid var(--color-error-border);
+  border: 1px solid;
+}
+
+.errorBanner {
+  border-color: var(--color-error-border);
   background-color: var(--color-error-bg);
   color: var(--color-error-text);
 }
 
+.successBanner {
+  border-color: var(--color-success-border);
+  background-color: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
 .statsGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, 1fr);
   gap: var(--space-3);
 }
 
@@ -63,10 +79,10 @@
   border: 1px solid var(--color-border);
   border-left: 4px solid var(--color-primary);
   border-radius: var(--radius-md);
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 2px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -77,8 +93,36 @@
 }
 
 .statValue {
-  font-size: 1.5rem;
-  color: var(--color-info-text);
+  font-size: 1.375rem;
+  color: var(--color-navy);
+}
+
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+
+.crumbButton {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.crumbButton:hover {
+  text-decoration: underline;
+}
+
+.crumbCurrent {
+  font-weight: 700;
+  color: var(--color-text-primary);
 }
 
 .sectionHeading {
@@ -88,14 +132,47 @@
 
 .rosterHeader {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--space-3);
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
 }
 
 .loadingText {
   font-size: 0.875rem;
   color: var(--color-text-secondary);
+}
+
+.batchGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+}
+
+.batchCard {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  background-color: var(--color-bg-page);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.batchMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+.courseTag {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-navy);
 }
 
 .controlsRow {
@@ -105,12 +182,19 @@
   margin-bottom: var(--space-4);
 }
 
-.input {
+.input,
+.batchSelect {
   width: 100%;
-  min-height: 46px;
+  min-height: 44px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   border: 1.5px solid var(--color-border);
+  background-color: var(--color-bg-surface);
+}
+
+.batchSelect {
+  width: auto;
+  min-width: 180px;
 }
 
 .filterBar {
@@ -120,13 +204,13 @@
 }
 
 .filterButton {
-  min-height: var(--touch-target);
+  min-height: 40px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-border);
   background-color: var(--color-bg-surface);
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: 0.85rem;
 }
 
 .filterActive {
@@ -135,11 +219,34 @@
   color: #ffffff;
 }
 
-.rubricForm {
+.rubricForm,
+.allocStack,
+.allocForm {
   margin-top: var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.allocList {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-4) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.allocRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-page);
 }
 
 .rubricConfigRow {
@@ -149,7 +256,7 @@
 
 .maxInput {
   width: 84px;
-  min-height: 46px;
+  min-height: 44px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-md);
   border: 1.5px solid var(--color-border);
@@ -165,13 +272,17 @@
 
 .primaryButton {
   align-self: flex-start;
-  min-height: 48px;
+  min-height: 44px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-primary);
   background-color: var(--color-primary);
   color: #ffffff;
   font-weight: 600;
+}
+
+.primaryButton:hover {
+  background-color: var(--color-primary-hover);
 }
 
 .emptyText {
@@ -181,7 +292,7 @@
 .studentList {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .studentCard {
@@ -194,7 +305,8 @@
   gap: var(--space-3);
 }
 
-.studentTop {
+.studentTop,
+.studentBottom {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -202,29 +314,13 @@
 
 .studentName {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
 }
 
 .studentMeta {
   margin: 2px 0 0;
   font-size: 0.875rem;
   color: var(--color-text-secondary);
-}
-
-.practicalGrid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-3);
-}
-
-.pracBox {
-  background-color: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
 }
 
 .pracRow {
@@ -241,8 +337,8 @@
 }
 
 .reviewButton {
-  min-height: var(--touch-target);
-  padding: 0 var(--space-3);
+  min-height: 42px;
+  padding: 0 var(--space-4);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-primary);
   background-color: var(--color-primary);
@@ -251,35 +347,20 @@
   font-size: 0.9rem;
 }
 
-.detailsPanel {
-  background-color: var(--color-bg-surface);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  border: 1px dashed var(--color-border);
-  font-size: 0.9rem;
-}
-
-.detailsPanel p {
-  margin: 0 0 var(--space-1);
-}
-
-.detailsPanel p:last-child {
-  margin-bottom: 0;
-}
-
 @media (min-width: 640px) {
   .heroTop,
-  .studentTop {
+  .studentTop,
+  .studentBottom {
     flex-direction: row;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: center;
   }
 
   .statsGrid {
     grid-template-columns: repeat(4, 1fr);
   }
 
-  .practicalGrid {
+  .batchGrid {
     grid-template-columns: 1fr 1fr;
   }
 }

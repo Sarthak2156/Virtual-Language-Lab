@@ -31,36 +31,96 @@
 .activityCard {
   background-color: var(--color-bg-surface);
   border: 1px solid var(--color-border);
+  border-top: 4px solid var(--color-navy);
   border-radius: var(--radius-lg);
   padding: var(--space-5);
   box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
-.nextRow {
-  margin-top: var(--space-4);
+.questionArea {
+  min-height: 280px;
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+}
+
+.navNotice {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.navBar {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-4);
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.navProgress {
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-navy);
+}
+
+.prevButton,
+.nextButton {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.prevButton {
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-bg-surface);
+  color: var(--color-text-primary);
+}
+
+.prevButton:hover:not(:disabled) {
+  background-color: var(--color-bg-subtle);
+}
+
+.prevButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .nextButton {
-  width: 100%;
-  min-height: 48px;
-  padding: 0 var(--space-5);
-  border-radius: var(--radius-md);
   border: 1px solid var(--color-primary);
   background-color: var(--color-primary);
   color: #ffffff;
-  font-weight: 600;
-  font-size: 1rem;
 }
 
-.nextButton:hover {
+.nextButton:hover:not(:disabled) {
   background-color: var(--color-primary-hover);
 }
 
-@media (min-width: 768px) {
+.nextButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@media (min-width: 640px) {
+  .navBar {
+    grid-template-columns: 140px 1fr auto;
+  }
+
+  .prevButton,
   .nextButton {
     width: auto;
-    min-width: 220px;
   }
 }

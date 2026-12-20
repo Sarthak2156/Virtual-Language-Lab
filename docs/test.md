@@ -30,8 +30,9 @@
 
 ## 2. Executed Test Results (Current Run)
 
-- **Vitest (`npm test`):** Passed **8 test files / 31 tests** (`authService.test.js`: 5, `practicalService.test.js`: 3, `emailAndNoPaste.test.js`: 3, `engine.test.js`: 11, `AuthFlow.test.jsx`: 2, `StudentDashboardFlow.test.jsx`: 1, `AppFlow.test.jsx`: 4, `Practical8AndTeacherFlow.test.jsx`: 2).
-- **Production Build (`npm run build`):** Verified clean Vite production bundle output into `dist/`.
+- **Vitest (`npm test`):** Passed **14 test files / 82 tests** (all mocked/unit/static — NOT live Supabase RLS/Edge Function tests): `migrationSecurity.test.js`: 16, `adminProvisionTeacher.test.js`: 13, `passwordSetupSecurity.test.js`: 6, `enrollmentParser.test.js`: 4, `authService.test.js`: 8, `edgeFunctionError.test.js`: 3, `practicalService.test.js`: 3, `emailAndNoPaste.test.js`: 3, `engine.test.js`: 11, `AuthFlow.test.jsx`: 5, `ProfileAndAdminWorkflow.test.jsx`: 3, `StudentDashboardFlow.test.jsx`: 1, `AppFlow.test.jsx`: 4, `Practical8AndTeacherFlow.test.jsx`: 2.
+- **Production Build (`npm run build`):** Passed cleanly (`131` modules bundled into `dist/`).
+- **Hosted Supabase Migration & Edge Function (`20261219060000_corrected_admin_batches_enrollments_rls.sql` & `supabase/functions/admin-provision-teacher/index.ts`):** Authored locally and **NOT** applied/deployed to live Supabase (`lsxhooeuqvumyjahclpu`). Live RLS, trigger execution, and Edge Function tests remain pending manual execution.
 - **Supabase Security Advisors (`get_advisors`):** Zero security warnings on all 6 custom tables, RLS policies, triggers, and `private.is_teacher()`.
 - **Postgres RLS Transaction Test (`execute_sql`):** Passed all student/teacher/anon isolation assertions cleanly inside a rolled-back transaction.
 

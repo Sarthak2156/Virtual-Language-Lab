@@ -4,8 +4,11 @@ import styles from './ResultView.module.css';
 export default function ResultView({
   practical,
   result,
+  isSubmissionLocked = false,
+  resubmissionEnabled = false,
   onReviewAssignment,
   onRequestRestart,
+  onBackToDashboard,
 }) {
   const {
     totalQuestions,
@@ -79,13 +82,25 @@ export default function ResultView({
           >
             Review 20-Word Assignment
           </button>
-          <button
-            type="button"
-            className={styles.primaryButton}
-            onClick={onRequestRestart}
-          >
-            Restart Practical
-          </button>
+          {isSubmissionLocked ? (
+            onBackToDashboard && (
+              <button
+                type="button"
+                className={styles.primaryButton}
+                onClick={onBackToDashboard}
+              >
+                Back to Dashboard
+              </button>
+            )
+          ) : (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={onRequestRestart}
+            >
+              {resubmissionEnabled ? 'Start Resubmission' : 'Restart Practical'}
+            </button>
+          )}
         </div>
       </section>
 

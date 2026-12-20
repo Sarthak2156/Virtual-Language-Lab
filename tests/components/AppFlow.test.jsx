@@ -31,10 +31,13 @@ describe('Virtual Language Lab — Practical 3 Full Flow', () => {
     const user = userEvent.setup();
     render(<App initialAuth={MOCK_STUDENT_AUTH} />);
 
-    // 1. Student Dashboard Home Screen
+    // 1. Compact Student Dashboard Home Screen (no prominent Edit Profile button)
     expect(
       screen.getByRole('heading', { name: /Welcome, Aarav Patil/i }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Profile' })).not.toBeInTheDocument();
+    expect(screen.getByText('24CO101')).toBeInTheDocument();
+
     const practicalCard = screen
       .getByRole('heading', { name: /Formulate 20 Words Using Prefix and Suffix/i })
       .closest('article');
@@ -63,10 +66,14 @@ describe('Virtual Language Lab — Practical 3 Full Flow', () => {
 
     await user.click(screen.getByRole('button', { name: 'Start Interactive Practice' }));
 
-    // 3. Answer all 16 questions (make 1st MCQ intentionally wrong to test Review Incorrect Answers)
+    // 3. Answer all 16 questions (verify Previous/Next navigation bar too)
     for (let i = 0; i < practical3.assessment.length; i += 1) {
       const q = practical3.assessment[i];
-      expect(screen.getByText(new RegExp(`Question ${i + 1} of 16`))).toBeInTheDocument();
+      const navBar = screen.getByRole('navigation', { name: 'Question navigation' });
+      expect(within(navBar).getByText(`Question ${i + 1} of 16`)).toBeInTheDocument();
+      if (i === 0) {
+        expect(within(navBar).getByRole('button', { name: 'Previous' })).toBeDisabled();
+      }
 
       if (q.type === 'word-builder') {
         const submitBtn = screen.getByRole('button', { name: 'Submit Word' });
@@ -110,6 +117,16 @@ describe('Virtual Language Lab — Practical 3 Full Flow', () => {
           ? 'Continue to 20-Word Assignment'
           : 'Next Question';
       await user.click(screen.getByRole('button', { name: nextLabel }));
+      if (i === 0) {
+        // Test Previous navigation returns to Question 1 cleanly, then Next advances to Question 2
+        await user.click(screen.getByRole('button', { name: 'Previous' }));
+        expect(
+          within(screen.getByRole('navigation', { name: 'Question navigation' })).getByText(
+            'Question 1 of 16',
+          ),
+        ).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Next Question' }));
+      }
     }
 
     // 4. 20-Word Assignment Page & Filters
@@ -195,6 +212,16 @@ describe('Virtual Language Lab — Practical 3 Full Flow', () => {
           ? 'Continue to 20-Word Assignment'
           : 'Next Question';
       await user.click(screen.getByRole('button', { name: nextLabel }));
+      if (i === 0) {
+        // Test Previous navigation returns to Question 1 cleanly, then Next advances to Question 2
+        await user.click(screen.getByRole('button', { name: 'Previous' }));
+        expect(
+          within(screen.getByRole('navigation', { name: 'Question navigation' })).getByText(
+            'Question 1 of 16',
+          ),
+        ).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Next Question' }));
+      }
     }
 
     await user.click(
@@ -242,7 +269,11 @@ describe('Virtual Language Lab — Practical 3 Full Flow', () => {
       }),
     );
     render(<App initialAuth={MOCK_STUDENT_AUTH} />);
-    expect(screen.getByText(/Question 16 of 16/i)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Question navigation' })).getByText(
+        'Question 16 of 16',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('renders graceful fallbacks for empty states', () => {

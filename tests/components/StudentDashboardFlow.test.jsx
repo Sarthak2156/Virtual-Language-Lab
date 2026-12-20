@@ -71,6 +71,11 @@ vi.mock('../../src/lib/supabaseClient.js', () => {
           error: null,
         };
       },
+      updateUser: async ({ password }) => {
+        const found = mockDb.users.find((u) => u.user.id === mockDb.currentUser?.id);
+        if (found && password) found.password = password;
+        return { data: { user: mockDb.currentUser }, error: null };
+      },
       signOut: async () => {
         mockDb.currentUser = null;
         return { error: null };
@@ -88,6 +93,75 @@ vi.mock('../../src/lib/supabaseClient.js', () => {
         authListeners.add(cb);
         return { data: { subscription: { unsubscribe: () => authListeners.delete(cb) } } };
       },
+    },
+    functions: {
+      invoke: async (name, { body }) => {
+        if (name === 'student-onboarding') {
+          if (body.action === 'complete-password-setup') {
+            const found = mockDb.users.find((u) => u.user.id === mockDb.currentUser?.id);
+            if (!found) {
+              return { data: { error: 'Unauthorized' }, error: null };
+            }
+            found.password = body.newPassword;
+            found.profile = {
+              ...found.profile,
+              must_change_password: false,
+              password_reset_required: false,
+            };
+            return { data: { profile: found.profile }, error: null };
+          }
+
+          const idVal = String(body.identifier ?? '').trim().toUpperCase();
+          let found = mockDb.users.find((u) => u.profile.roll_number === idVal);
+          if (!found && idVal === '246001' && body.password === '246001') {
+            const id = '11111111-1111-4111-8111-111111111111';
+            const internalEmail = '246001@student.vll.local';
+            const user = { id, email: internalEmail };
+            const profile = {
+              id,
+              email: null,
+              full_name: '',
+              role: 'student',
+              roll_number: '246001',
+              department: null,
+              semester: '2',
+              must_change_password: true,
+              profile_completed: false,
+              is_active: true,
+            };
+            found = { user, password: body.password, profile };
+            mockDb.users.push(found);
+          }
+          if (!found) {
+            return { data: { error: 'Invalid login credentials.' }, error: null };
+          }
+          return { data: { authEmail: found.user.email }, error: null };
+        }
+        return { data: null, error: null };
+      },
+    },
+    rpc: async (fnName, params) => {
+      const found = mockDb.users.find((u) => u.user.id === mockDb.currentUser?.id);
+      if (!found) return { data: null, error: { message: 'Not authenticated' } };
+      if (fnName === 'complete_student_password_setup') {
+        found.profile = { ...found.profile, must_change_password: false, password_reset_required: false };
+        return { data: found.profile, error: null };
+      }
+      if (fnName === 'complete_student_profile_setup') {
+        found.profile = {
+          ...found.profile,
+          first_name: params.p_first_name,
+          middle_name: params.p_middle_name,
+          surname: params.p_surname,
+          full_name: [params.p_first_name, params.p_middle_name, params.p_surname].filter(Boolean).join(' '),
+          department: params.p_department,
+          semester: '2',
+          email: params.p_email || null,
+          profile_completed: true,
+        };
+        return { data: found.profile, error: null };
+      }
+      return { data: null, error: null };
     },
     from: (table) => {
       if (table === 'profiles') {
@@ -194,6 +268,16 @@ vi.mock('../../src/lib/supabaseClient.js', () => {
           }),
         };
       }
+      if (table === 'resubmission_permissions') {
+        return {
+          select: () => ({
+            eq: async () => ({
+              data: mockDb.resubmissions ?? [],
+              error: null,
+            }),
+          }),
+        };
+      }
       return {};
     },
   };
@@ -238,19 +322,29 @@ describe('Phase 3 End-to-End Student Dashboard & Practical 3 Supabase Sync', () 
     const user = userEvent.setup();
     const { unmount } = render(<App />);
 
-    // 1. Register a student
-    await user.click(await screen.findByRole('tab', { name: 'Student Registration' }));
-    await user.type(screen.getByLabelText('Full Name'), 'Priya Deshpande');
-    await user.type(screen.getByLabelText(/Roll \/ Enrollment No\./i), '24CO122');
-    await user.type(screen.getByLabelText('Semester'), 'Sem 2');
-    await user.type(screen.getByLabelText('Department'), 'Computer Engineering');
-    await user.type(screen.getByLabelText('Email Address'), 'priya@college.edu');
-    await user.type(screen.getByLabelText('Password'), 'pass1234');
-    await user.click(screen.getByRole('button', { name: 'Create Student Account' }));
+    // 1. First-time student login using Enrollment Number as initial password
+    await user.type(await screen.findByLabelText(/Username \/ Enrollment Number \/ Email/i), '246001');
+    await user.type(screen.getByLabelText('Password'), '246001');
+    await user.click(screen.getByRole('button', { name: 'Login' }));
+
+    // 1b. Mandatory password change screen
+    expect(await screen.findByRole('heading', { name: 'Mandatory Password Change' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('New Password'), 'Strong@123');
+    await user.type(screen.getByLabelText('Confirm New Password'), 'Strong@123');
+    await user.click(screen.getByRole('button', { name: 'Save New Password' }));
+
+    // 1c. Profile completion screen (Semester strictly read-only = 2, optional email omitted)
+    expect(await screen.findByRole('heading', { name: 'Complete Your Student Profile' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Semester \(Read-only\)/i)).toBeDisabled();
+    expect(screen.getByLabelText(/Semester \(Read-only\)/i)).toHaveValue('2');
+    await user.type(screen.getByLabelText(/First Name/i), 'Priya');
+    await user.type(screen.getByLabelText(/Surname/i), 'Deshpande');
+    await user.selectOptions(screen.getByLabelText(/Department/i), 'Computer Engineering');
+    await user.click(screen.getByRole('button', { name: 'Save Profile & Continue' }));
 
     // 2. Student Dashboard displays profile, 7G502 & 7G602, Practical 3 & Practical 8 active
     expect(await screen.findByText(/Welcome, Priya Deshpande/i)).toBeInTheDocument();
-    expect(screen.getByText('24CO122')).toBeInTheDocument();
+    expect(screen.getByText('246001')).toBeInTheDocument();
     expect(screen.getByText(/7G502 · Communication Skills/i)).toBeInTheDocument();
     expect(screen.getByText(/7G602 · Professional Communication/i)).toBeInTheDocument();
     expect(screen.getByText(/Draft an E-mail Correctly/i)).toBeInTheDocument();
@@ -298,31 +392,37 @@ describe('Phase 3 End-to-End Student Dashboard & Practical 3 Supabase Sync', () 
 
     // 6. Log out (clears localStorage) & unmount
     await user.click(screen.getByRole('button', { name: 'Sign Out' }));
-    expect(await screen.findByRole('tab', { name: 'Student Login' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Login' })).toBeInTheDocument();
     expect(window.localStorage.getItem('vll_progress_v1')).toBeNull();
     unmount();
 
-    // 7. Re-render app and log in again -> verify saved score & status load from Supabase
+    // 7. Re-render app and log in again with Enrollment Number + new password -> verify saved score & status load from Supabase
     render(<App />);
-    await user.type(await screen.findByLabelText('Email Address'), 'priya@college.edu');
-    await user.type(screen.getByLabelText('Password'), 'pass1234');
-    await user.click(screen.getByRole('button', { name: 'Sign In as Student' }));
+    await user.type(await screen.findByLabelText(/Username \/ Enrollment Number \/ Email/i), '246001');
+    await user.type(screen.getByLabelText('Password'), 'Strong@123');
+    await user.click(screen.getByRole('button', { name: 'Login' }));
 
     expect(await screen.findByText(/Welcome, Priya Deshpande/i)).toBeInTheDocument();
 
     const p3Card = screen
       .getByRole('heading', { name: /Formulate 20 Words Using Prefix and Suffix/i })
       .closest('article');
-    expect(within(p3Card).getByText('Completed')).toBeInTheDocument();
+    expect(within(p3Card).getByText('Submitted · Completed')).toBeInTheDocument();
     expect(within(p3Card).getByText(/16 \/ 16 \(100%\)/i)).toBeInTheDocument();
-    expect(within(p3Card).getByText(/Auto-scored \(Complete\)/i)).toBeInTheDocument();
+    expect(within(p3Card).getByText(/Auto-scored \(Submitted\)/i)).toBeInTheDocument();
 
-    // Clicking View Last Result restores the 16/16 result directly from Supabase
+    // Clicking View Last Result restores the 16/16 result directly from Supabase, and Restart is locked
+    expect(
+      within(p3Card).queryByRole('button', { name: /Retry Practical|Start Resubmission/i }),
+    ).not.toBeInTheDocument();
     await user.click(within(p3Card).getByRole('button', { name: 'View Last Result' }));
     const summarySection = screen
       .getByRole('heading', { name: /Formulate 20 Words/i })
       .closest('section');
     expect(within(summarySection).getByText('16 / 16')).toBeInTheDocument();
     expect(within(summarySection).getByText('100%')).toBeInTheDocument();
+    expect(
+      within(summarySection).queryByRole('button', { name: 'Restart Practical' }),
+    ).not.toBeInTheDocument();
   }, 20000);
 });

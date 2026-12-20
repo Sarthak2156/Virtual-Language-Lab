@@ -15,10 +15,14 @@
    - Structured email composer (`Recipient`, `Subject`, `Greeting`, `Email Body`, `Closing`) with draft saving (`localStorage` + Supabase), basic automatic field validation (clearly distinguished from writing quality grading), and final submission.
    - Reusable client-side copy-paste deterrent (`src/utils/noPaste.js`) on designated student writing fields (`Subject`, `Greeting`, `Email Body`, `Closing`) displaying `"Please type your answer manually. Copy-paste is disabled for this activity."` while keeping normal typing, backspace/delete, login/profile/search, and teacher feedback fields unrestricted.
    - Student display of published rubric breakdown, marks, and teacher feedback.
-3. **Authentication, Security & Role Dashboards (Supabase + RLS)**
-   - Student Registration, Student Login, Separate Teacher Login, Profile View/Edit, and Sign Out (`AuthContext`, `authService`, `AuthView`, `ProfileView`).
-   - Responsive **Student Dashboard** (`StudentDashboardView`) with student info, subjects (`7G502`, `7G602`), Practical 3 & 8 progress, scores, attempt history, and teacher feedback.
-   - Responsive **Teacher Dashboard & Review Portal** (`TeacherDashboardView`, `TeacherReviewView`, `teacherService`) supporting total registered students, student search, student details, pending vs. reviewed filters, configurable Practical 8 rubric criteria, per-email rubric scoring across all 4 emails, written feedback, and publishing results to students.
+3. **Authentication, Security, Batch Allocation & Role Dashboards (Supabase + RLS)**
+   - Strict Student Login, Student Registration, and Teacher Login (`authService.js`, `AuthContext.jsx`, `AuthView.jsx`) with role-specific rejection messages, deactivated-account blocking, and path-mismatch guards (`/student`, `/teacher`, `/admin`).
+   - Admin access through the existing **Teacher Login** (`role === 'admin'`), routing exclusively to the 11-section **Admin Dashboard** (`AdminDashboardView`, `adminService.js`, `enrollmentParser.js`, `supabase/functions/admin-provision-teacher/index.ts`): Overview, Teacher Management (secure Auth provisioning), Batch Management, Teacher-Batch Allocation, Student Enrollment (**CSV** & **Add Students Manually** paste/tab-separated with duplicate/missing-field preview), Student Allocation, Student Management, Assignment Management, Submission Monitoring, Academic Progress, and Admin Profile/Settings.
+   - Multi-teacher batch allocation, pre-enrollment linking & controlled resubmission schema (`supabase/migrations/20261219045000_batches_allocations_and_resubmission.sql`): `batches`, `teacher_batches`, `student_batches`, `student_enrollments`, `resubmission_permissions`, `private.is_admin()`, submission locking, and attempt history preservation without `profiles.batch_id`.
+   - Compact **Student Dashboard** (`StudentDashboardView`) showing enrollment, branch, assigned batch, allocated teacher, practicals immediately above the fold, and teacher-enabled resubmission actions.
+   - **Profile Management** (`ProfileView`) moved to the header profile button; students cannot alter role, enrollment/roll number, batch, or assigned teacher.
+   - **Batch-Wise Teacher Dashboard & Evaluation Portal** (`TeacherDashboardView`, `TeacherReviewView`, `teacherService.js`) with Overview metrics, `Batch -> Assignment -> Student List` drill-down, submission status filters, individual evaluation for both Practical 3 & Practical 8, and `Enable Resubmission` toggle (strictly scoped to allocated batches).
+   - **Activity Navigation** (`ActivityRunnerView`): stable `Previous` / `Next` navigation bar and saving/validation guards.
 
 ---
 

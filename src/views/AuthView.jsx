@@ -1,65 +1,56 @@
 import { useState } from 'react';
 import styles from './AuthView.module.css';
-
-const MODES = [
-  { id: 'student-login', label: 'Student Login' },
-  { id: 'student-register', label: 'Student Registration' },
-  { id: 'teacher-login', label: 'Teacher Login' },
-];
+import { submitForgotPasswordRequest } from '../services/authService.js';
 
 export default function AuthView({
   isConfigured,
+  onLoginCommon,
   onLoginStudent,
-  onRegisterStudent,
   onLoginTeacher,
 }) {
-  const [mode, setMode] = useState('student-login');
-  const [email, setEmail] = useState('');
+  const [view, setView] = useState('login'); // 'login' | 'forgot-password'
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [rollNumber, setRollNumber] = useState('');
-  const [department, setDepartment] = useState('');
-  const [semester, setSemester] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [resetIdentifier, setResetIdentifier] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  function handleModeChange(nextMode) {
-    setMode(nextMode);
-    setErrorMsg('');
-    setSuccessMsg('');
-    setPassword('');
-  }
-
-  async function handleSubmit(event) {
+  async function handleLoginSubmit(event) {
     event.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
     setIsSubmitting(true);
-
     try {
-      if (mode === 'student-login') {
-        await onLoginStudent({ email, password });
-      } else if (mode === 'teacher-login') {
-        await onLoginTeacher({ email, password });
-      } else {
-        const res = await onRegisterStudent({
-          email,
-          password,
-          fullName,
-          rollNumber,
-          department,
-          semester,
-        });
-        if (res.requiresEmailConfirmation) {
-          setSuccessMsg(
-            'Account created! Please check your email inbox to confirm your address before signing in.',
-          );
-          setPassword('');
-        }
+      if (onLoginCommon) {
+        await onLoginCommon({ identifier, password });
+      } else if (identifier.includes('@') && onLoginTeacher) {
+        await onLoginTeacher({ email: identifier, password });
+      } else if (onLoginStudent) {
+        await onLoginStudent({ email: identifier, password });
       }
     } catch (err) {
-      setErrorMsg(err.message || 'Authentication request failed.');
+      setErrorMsg(err.message || 'Invalid login credentials.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleForgotSubmit(event) {
+    event.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    setIsSubmitting(true);
+    try {
+      const res = await submitForgotPasswordRequest(resetIdentifier);
+      setSuccessMsg(
+        res?.message ||
+          'Your password reset request has been submitted. Please contact your respective subject teacher. Your password will be updated after verification.',
+      );
+      setResetIdentifier('');
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not submit password reset request.');
     } finally {
       setIsSubmitting(false);
     }
@@ -92,161 +83,147 @@ export default function AuthView({
         )}
 
         <section className={styles.authCard} aria-label="Authentication portal">
-          <div className={styles.tabBar} role="tablist" aria-label="Select sign-in option">
-            {MODES.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={mode === tab.id}
-                className={`${styles.tabButton} ${
-                  mode === tab.id ? styles.tabActive : ''
-                }`}
-                onClick={() => handleModeChange(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          <form className={styles.form} onSubmit={handleSubmit}>
-            {mode === 'teacher-login' && (
+          {view === 'login' ? (
+            <form className={styles.form} onSubmit={handleLoginSubmit}>
+              <h2 className={styles.label} style={{ fontSize: '1.1rem', marginBottom: '0.25rem' }}>
+                Sign In to Virtual Language Lab
+              </h2>
               <p className={styles.roleNotice}>
-                <strong>Faculty Access:</strong> Teacher accounts cannot be
-                created through public registration and are provisioned by the
-                college administrator.
+                Students: sign in with your <strong>Enrollment Number</strong> (first-time
+                initial password is your Enrollment Number) or configured email. Faculty &amp;
+                Admin: sign in with your institutional email.
               </p>
-            )}
 
-            {mode === 'student-register' && (
-              <>
-                <p className={styles.roleNotice}>
-                  Public registration creates a <strong>Student</strong> account only.
-                </p>
+              <div className={styles.field}>
+                <label htmlFor="auth-identifier" className={styles.label}>
+                  Username / Enrollment Number / Email
+                </label>
+                <input
+                  id="auth-identifier"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  className={styles.input}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder="e.g. 246001 or name@college.edu"
+                />
+              </div>
 
-                <div className={styles.field}>
-                  <label htmlFor="auth-fullname" className={styles.label}>
-                    Full Name
-                  </label>
+              <div className={styles.field}>
+                <label htmlFor="auth-password" className={styles.label}>
+                  Password
+                </label>
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                   <input
-                    id="auth-fullname"
-                    type="text"
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
                     required
+                    autoComplete="current-password"
                     className={styles.input}
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Enter your full name"
+                    style={{ flex: 1 }}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
                   />
+                  <button
+                    type="button"
+                    className={styles.tabButton}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
                 </div>
-
-                <div className={styles.twoCol}>
-                  <div className={styles.field}>
-                    <label htmlFor="auth-roll" className={styles.label}>
-                      Roll / Enrollment No.
-                    </label>
-                    <input
-                      id="auth-roll"
-                      type="text"
-                      required
-                      className={styles.input}
-                      value={rollNumber}
-                      onChange={(e) => setRollNumber(e.target.value)}
-                      placeholder="e.g. 24CO101"
-                    />
-                  </div>
-
-                  <div className={styles.field}>
-                    <label htmlFor="auth-sem" className={styles.label}>
-                      Semester
-                    </label>
-                    <input
-                      id="auth-sem"
-                      type="text"
-                      className={styles.input}
-                      value={semester}
-                      onChange={(e) => setSemester(e.target.value)}
-                      placeholder="e.g. Sem 2"
-                    />
-                  </div>
-                </div>
-
-                <div className={styles.field}>
-                  <label htmlFor="auth-dept" className={styles.label}>
-                    Department
-                  </label>
-                  <input
-                    id="auth-dept"
-                    type="text"
-                    className={styles.input}
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    placeholder="e.g. Computer Engineering"
-                  />
-                </div>
-              </>
-            )}
-
-            <div className={styles.field}>
-              <label htmlFor="auth-email" className={styles.label}>
-                Email Address
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                required
-                autoComplete="email"
-                className={styles.input}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@example.com"
-              />
-            </div>
-
-            <div className={styles.field}>
-              <label htmlFor="auth-password" className={styles.label}>
-                Password
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                required
-                minLength={6}
-                autoComplete={
-                  mode === 'student-register' ? 'new-password' : 'current-password'
-                }
-                className={styles.input}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-              />
-            </div>
-
-            {errorMsg && (
-              <div className={styles.errorBanner} role="alert">
-                <strong>✕ Error:</strong> {errorMsg}
               </div>
-            )}
 
-            {successMsg && (
-              <div className={styles.successBanner} role="status">
-                <strong>✓ Success:</strong> {successMsg}
+              {errorMsg && (
+                <div className={styles.errorBanner} role="alert">
+                  <strong>✕ Error:</strong> {errorMsg}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className={styles.submitButton}
+                disabled={isSubmitting || !isConfigured}
+              >
+                {isSubmitting ? 'Signing in...' : 'Login'}
+              </button>
+
+              <div style={{ textAlign: 'center', marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  className={styles.tabButton}
+                  onClick={() => {
+                    setView('forgot-password');
+                    setErrorMsg('');
+                    setSuccessMsg('');
+                  }}
+                >
+                  Forgot Password?
+                </button>
               </div>
-            )}
+            </form>
+          ) : (
+            <form className={styles.form} onSubmit={handleForgotSubmit}>
+              <h2 className={styles.label} style={{ fontSize: '1.1rem', marginBottom: '0.25rem' }}>
+                Forgot Password Request
+              </h2>
+              <p className={styles.roleNotice}>
+                Enter your Enrollment Number or Email to request a password reset from your
+                subject teacher or administrator.
+              </p>
 
-            <button
-              type="submit"
-              className={styles.submitButton}
-              disabled={isSubmitting || !isConfigured}
-            >
-              {isSubmitting
-                ? 'Please wait...'
-                : mode === 'student-register'
-                  ? 'Create Student Account'
-                  : mode === 'teacher-login'
-                    ? 'Sign In as Teacher'
-                    : 'Sign In as Student'}
-            </button>
-          </form>
+              <div className={styles.field}>
+                <label htmlFor="forgot-identifier" className={styles.label}>
+                  Enrollment Number or Email
+                </label>
+                <input
+                  id="forgot-identifier"
+                  type="text"
+                  required
+                  className={styles.input}
+                  value={resetIdentifier}
+                  onChange={(e) => setResetIdentifier(e.target.value)}
+                  placeholder="e.g. 246001 or student@example.com"
+                />
+              </div>
+
+              {errorMsg && (
+                <div className={styles.errorBanner} role="alert">
+                  <strong>✕ Error:</strong> {errorMsg}
+                </div>
+              )}
+
+              {successMsg && (
+                <div className={styles.successBanner} role="status">
+                  <strong>✓ Submitted:</strong> {successMsg}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className={styles.submitButton}
+                disabled={isSubmitting || !isConfigured}
+              >
+                {isSubmitting ? 'Submitting...' : 'Submit Request'}
+              </button>
+
+              <div style={{ textAlign: 'center', marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  className={styles.tabButton}
+                  onClick={() => {
+                    setView('login');
+                    setErrorMsg('');
+                    setSuccessMsg('');
+                  }}
+                >
+                  Back to Login
+                </button>
+              </div>
+            </form>
+          )}
         </section>
       </div>
     </div>

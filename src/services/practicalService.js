@@ -21,7 +21,7 @@ export async function fetchStudentDashboardData(studentId) {
     throw new Error('Student ID is required to load dashboard data.');
   }
 
-  const [practicalsRes, attemptsRes, evaluationsRes] = await Promise.all([
+  const [practicalsRes, attemptsRes, evaluationsRes, resubRes] = await Promise.all([
     supabase
       .from('practicals')
       .select(
@@ -44,6 +44,10 @@ export async function fetchStudentDashboardData(studentId) {
       .eq('student_id', studentId)
       .eq('is_published', true)
       .order('evaluated_at', { ascending: false }),
+    supabase
+      .from('resubmission_permissions')
+      .select('id, practical_id, is_enabled, reason, granted_at, consumed_at')
+      .eq('student_id', studentId),
   ]);
 
   if (practicalsRes.error) {
@@ -98,6 +102,7 @@ export async function fetchStudentDashboardData(studentId) {
     latestP3Submissions,
     latestP8Submissions,
     publishedEvaluations: evaluationsRes.data ?? [],
+    resubmissionPermissions: resubRes?.error ? [] : resubRes?.data ?? [],
   };
 }
 

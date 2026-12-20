@@ -165,3 +165,34 @@ This file records major architectural and technical decisions, the rationale beh
 - **Reason:** Delivers a cohesive, official institutional portal appearance without altering any Supabase schema, authentication logic, RLS policies, or Practical 3/8 functionality.
 - **Alternatives Considered:**
   - *Rebuilding with Tailwind CSS or a component library:* Rejected to preserve the existing CSS Modules architecture and avoid unnecessary dependencies.
+
+---
+
+## ADR-013: Batch Allocation, Submission Locking, Controlled Resubmission & Strict Role Separation
+
+- **Date:** 2026-12-19
+- **Status:** Implemented (Migration `20261219045000_batches_allocations_and_resubmission.sql`)
+- **Decision:**
+  1. Add `batches`, `teacher_batches`, `student_batches`, `coordinators`, and `resubmission_permissions` via an additive migration preserving `public.profiles` and all existing accounts, attempts, and evaluations.
+  2. Scope teacher RLS policies via `private.teacher_owns_student()` and `private.is_coordinator()` so teachers access only their allocated batches and students, while coordinators manage batches and teacher/student allocations.
+  3. Lock submitted/evaluated attempts via `private.protect_locked_attempt()` and `private.student_can_create_attempt()`; subsequent attempts require an active `resubmission_permissions` row granted by an authorized teacher (automatically consumed upon attempt creation via `private.consume_resubmission_on_attempt()`).
+  4. Enforce strict role messages in `authService.signInWithRole()` (`"This account is registered as a Teacher. Please use Teacher Login."` / `"This account is registered as a Student. Please use Student Login."`), compact the Student Dashboard header, move profile editing to `ProfileView` (with read-only enrollment, branch, batch, and assigned teacher for students), and add a stable `Previous` / `Next` navigation bar in `ActivityRunnerView`.
+- **Reason:** Prevents cross-teacher student access, prevents unlimited unapproved reattempts after submission, preserves full attempt/evaluation history, and streamlines both Student and Teacher workflows.
+- **Alternatives Considered:**
+  - *Hardcoding teacher emails or batch names in frontend code:* Rejected as insecure and unmaintainable.
+  - *Overwriting submitted attempts on retry:* Rejected to preserve submission and evaluation history.
+
+---
+
+## ADR-014: Admin Role via Teacher Login, Secure Teacher Provisioning Edge Function & Pre-Enrollment Batch Linking
+
+- **Date:** 2026-12-19
+- **Status:** Implemented locally (Migration `20261219045000_batches_allocations_and_resubmission.sql` & Edge Function `admin-provision-teacher` require remote push/deploy)
+- **Decision:**
+  1. Introduce the trusted `'admin'` role in `public.profiles` (`role in ('student', 'teacher', 'admin')`) and `private.is_admin()` without creating a separate Admin Login page—Admins authenticate via the existing **Teacher Login** tab and are routed exclusively to `AdminDashboardView`, while ordinary teachers remain strictly scoped to their allocated batches in `TeacherDashboardView`.
+  2. Provision teacher accounts through a dedicated Supabase Edge Function (`supabase/functions/admin-provision-teacher/index.ts`) that verifies the caller's JWT and `profiles.role === 'admin'` before using `SUPABASE_SERVICE_ROLE_KEY` server-side to create/invite Auth users.
+  3. Add `public.student_enrollments` and `src/utils/enrollmentParser.js` so Admin can pre-enroll students via CSV or **Add Students Manually** (comma/tab-separated) with batch assignment; `private.handle_new_user()` automatically links registering students by `enrollment_number` and populates `student_batches` without exposing batch/teacher selection to students.
+- **Reason:** Centralizes institutional administration securely without hardcoding credentials in frontend code, prevents ordinary teachers from modifying global allocations, and ensures students automatically inherit their assigned batch and teacher upon registration.
+- **Alternatives Considered:**
+  - *Creating a separate `/admin` login form or hardcoding Admin credentials in React:* Rejected for security and UX consistency.
+  - *Allowing students to select their own batch/teacher during registration:* Rejected because allocations must be Admin-controlled and tamper-proof.

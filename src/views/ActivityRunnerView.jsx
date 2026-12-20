@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import StatusBadge from '../components/common/StatusBadge.jsx';
 import FeedbackBanner from '../components/common/FeedbackBanner.jsx';
 import WordBuilderActivity from '../components/activities/WordBuilderActivity.jsx';
@@ -25,10 +26,13 @@ export default function ActivityRunnerView({
   currentIndex,
   answersByQuestionId,
   scoreSummary,
+  isSaving = false,
   onSubmitAnswer,
+  onPreviousQuestion,
   onNextQuestion,
   onSkipToAssignment,
 }) {
+  const [navNotice, setNavNotice] = useState('');
   const question = questions[currentIndex];
 
   if (!question) {
@@ -36,7 +40,7 @@ export default function ActivityRunnerView({
       <section className={styles.activityCard}>
         <p>No interactive questions are configured for this practical.</p>
         {onSkipToAssignment && (
-          <div className={styles.nextRow}>
+          <div className={styles.navBar}>
             <button
               type="button"
               className={styles.nextButton}
@@ -51,8 +55,25 @@ export default function ActivityRunnerView({
   }
 
   const submittedRecord = answersByQuestionId[question.id] ?? null;
+  const isFirstQuestion = currentIndex === 0;
   const isLastQuestion = currentIndex === questions.length - 1;
   const ActivityComponent = ACTIVITY_COMPONENTS[question.type];
+
+  function handleNextClick() {
+    if (isSaving) return;
+    if (!submittedRecord) {
+      setNavNotice('Please submit your answer for this question before continuing.');
+      return;
+    }
+    setNavNotice('');
+    onNextQuestion();
+  }
+
+  function handlePreviousClick() {
+    if (isSaving || isFirstQuestion || !onPreviousQuestion) return;
+    setNavNotice('');
+    onPreviousQuestion();
+  }
 
   return (
     <div className={styles.page}>
@@ -71,30 +92,53 @@ export default function ActivityRunnerView({
       </section>
 
       <section className={styles.activityCard}>
-        {ActivityComponent && (
-          <ActivityComponent
-            key={question.id}
-            question={question}
-            submittedRecord={submittedRecord}
-            onSubmit={(answer) => onSubmitAnswer(question, answer)}
-          />
-        )}
+        <div className={styles.questionArea}>
+          {ActivityComponent && (
+            <ActivityComponent
+              key={question.id}
+              question={question}
+              submittedRecord={submittedRecord}
+              onSubmit={(answer) => {
+                setNavNotice('');
+                onSubmitAnswer(question, answer);
+              }}
+            />
+          )}
 
-        <FeedbackBanner feedback={submittedRecord} />
+          <FeedbackBanner feedback={submittedRecord} />
 
-        {submittedRecord && (
-          <div className={styles.nextRow}>
-            <button
-              type="button"
-              className={styles.nextButton}
-              onClick={onNextQuestion}
-            >
-              {isLastQuestion
-                ? 'Continue to 20-Word Assignment'
-                : 'Next Question'}
-            </button>
-          </div>
-        )}
+          {navNotice && (
+            <p className={styles.navNotice} role="alert">
+              {navNotice}
+            </p>
+          )}
+        </div>
+
+        <nav className={styles.navBar} aria-label="Question navigation">
+          <button
+            type="button"
+            className={styles.prevButton}
+            disabled={isFirstQuestion || isSaving}
+            onClick={handlePreviousClick}
+          >
+            Previous
+          </button>
+
+          <span className={styles.navProgress}>
+            {isSaving ? 'Saving...' : `Question ${currentIndex + 1} of ${questions.length}`}
+          </span>
+
+          <button
+            type="button"
+            className={styles.nextButton}
+            disabled={isSaving}
+            onClick={handleNextClick}
+          >
+            {isLastQuestion
+              ? 'Continue to 20-Word Assignment'
+              : 'Next Question'}
+          </button>
+        </nav>
       </section>
     </div>
   );

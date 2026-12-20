@@ -92,6 +92,13 @@ describe('practicalService Supabase operations', () => {
           }),
         };
       }
+      if (table === 'resubmission_permissions') {
+        return {
+          select: () => ({
+            eq: async () => ({ data: [], error: null }),
+          }),
+        };
+      }
       return {};
     });
 
@@ -130,6 +137,13 @@ describe('practicalService Supabase operations', () => {
       if (table === 'practical_submissions') {
         return {
           upsert: () => ({ select: () => ({ single: upsertSingle }) }),
+        };
+      }
+      if (table === 'resubmission_permissions') {
+        return {
+          select: () => ({
+            eq: async () => ({ data: [], error: null }),
+          }),
         };
       }
       return {};

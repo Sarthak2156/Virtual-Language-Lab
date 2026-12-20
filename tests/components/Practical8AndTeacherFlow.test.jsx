@@ -12,6 +12,7 @@ const {
   mockSaveEmailEvaluation,
   mockUpdateAttemptEvaluationSummary,
   mockUpdatePracticalRubric,
+  mockSetResubmissionPermission,
 } = vi.hoisted(() => ({
   mockSaveEmailDraftSubmission: vi.fn(async (args) => ({
     id: `sub-${args.activityId}`,
@@ -31,6 +32,10 @@ const {
     status: args.publish ? 'evaluated' : 'submitted',
   })),
   mockUpdatePracticalRubric: vi.fn(async () => ({})),
+  mockSetResubmissionPermission: vi.fn(async (args) => ({
+    id: 'resub-1',
+    ...args,
+  })),
 }));
 
 vi.mock('../../src/services/practicalService.js', async (importOriginal) => {
@@ -47,6 +52,11 @@ vi.mock('../../src/services/teacherService.js', () => ({
   saveEmailEvaluation: mockSaveEmailEvaluation,
   updateAttemptEvaluationSummary: mockUpdateAttemptEvaluationSummary,
   updatePracticalRubric: mockUpdatePracticalRubric,
+  setResubmissionPermission: mockSetResubmissionPermission,
+  createBatch: vi.fn(),
+  allocateTeacherToBatch: vi.fn(),
+  removeTeacherAllocation: vi.fn(),
+  assignStudentToBatch: vi.fn(),
 }));
 
 describe('Practical 8 Workspace & Copy-Paste Deterrent', () => {
@@ -124,10 +134,20 @@ describe('Practical 8 Workspace & Copy-Paste Deterrent', () => {
   }, 15000);
 });
 
-describe('Teacher Dashboard & Per-Email Rubric Evaluation', () => {
+describe('Teacher Batch-Wise Dashboard, Per-Email Rubric Evaluation & Resubmission', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetchTeacherDashboardData.mockResolvedValue({
+      batches: [
+        { id: 'b1', name: 'CO-2A', department: 'Computer Engineering', semester: 'Sem 2' },
+        { id: 'b2', name: 'ME-2A', department: 'Mechanical Engineering', semester: 'Sem 2' },
+      ],
+      teacherBatches: [{ id: 'tb1', teacher_id: 'teacher-1', batch_id: 'b1' }],
+      studentBatches: [
+        { id: 'sb1', student_id: 's1', batch_id: 'b1' },
+        { id: 'sb2', student_id: 's2', batch_id: 'b1' },
+        { id: 'sb3', student_id: 's3', batch_id: 'b2' },
+      ],
       students: [
         {
           id: 's1',
@@ -144,16 +164,32 @@ describe('Teacher Dashboard & Per-Email Rubric Evaluation', () => {
           full_name: 'Sneha Joshi',
           role: 'student',
           roll_number: '24CO102',
+          department: 'Computer Engineering',
+          semester: 'Sem 2',
+        },
+        {
+          id: 's3',
+          email: 'other@college.edu',
+          full_name: 'Unallocated Student',
+          role: 'student',
+          roll_number: '24ME101',
           department: 'Mechanical Engineering',
           semester: 'Sem 2',
         },
       ],
+      teachers: [],
       practicals: [
-        { id: 'practical-3', practical_number: 3, subject_code: '7G502' },
+        {
+          id: 'practical-3',
+          practical_number: 3,
+          subject_code: '7G502',
+          title: 'Formulate 20 Words Using Prefix and Suffix',
+        },
         {
           id: 'practical-8',
           practical_number: 8,
           subject_code: '7G602',
+          title: 'Draft an E-mail Correctly',
           rubric_config: practical8.defaultRubric,
         },
       ],
@@ -176,6 +212,7 @@ describe('Teacher Dashboard & Per-Email Rubric Evaluation', () => {
           status: 'submitted',
           max_marks: 20,
           percentage: 0,
+          submitted_at: '2026-12-19T10:00:00.000Z',
         },
       ],
       submissions: practical8.scenarios.map((sc) => ({
@@ -194,45 +231,65 @@ describe('Teacher Dashboard & Per-Email Rubric Evaluation', () => {
         },
       })),
       evaluations: [],
+      resubmissionPermissions: [],
     });
   });
 
-  it('supports student search, pending filter, separate 4-email review, and publishing marks & feedback', async () => {
+  it('scopes to allocated batch, navigates Batch -> Assignment -> Students, grades 4 emails, and enables resubmission', async () => {
     const user = userEvent.setup();
     render(
       <TeacherDashboardView
-        profile={{ id: 'teacher-1', full_name: 'Prof. Kulkarni', role: 'teacher' }}
+        profile={{ id: 'teacher-1', full_name: 'Prof. Kulkarni', role: 'teacher', is_coordinator: false }}
       />,
     );
 
-    expect(await screen.findByText('Aarav Patil')).toBeInTheDocument();
-    expect(screen.getByText('Sneha Joshi')).toBeInTheDocument();
+    // Teacher sees only allocated batch CO-2A (not ME-2A)
+    expect(await screen.findByText('CO-2A')).toBeInTheDocument();
+    expect(screen.queryByText('ME-2A')).not.toBeInTheDocument();
 
-    // Filter to Pending Review -> shows Aarav only
-    await user.click(screen.getByRole('button', { name: 'Pending Review' }));
+    await user.click(screen.getByRole('button', { name: 'Open Batch' }));
+    expect(screen.getByText('Assignments for CO-2A')).toBeInTheDocument();
+
+    // Verify batch-scoped Students in Batch -> Individual Student Academic Details workflow
+    await user.click(screen.getByRole('button', { name: 'Students in Batch' }));
+    expect(screen.getByText('Students in CO-2A')).toBeInTheDocument();
+    expect(screen.getByText('Aarav Patil')).toBeInTheDocument();
+    expect(screen.queryByText('Unallocated Student')).not.toBeInTheDocument();
+    const aaravRow = screen.getByText('Aarav Patil').closest('article');
+    await user.click(within(aaravRow).getByRole('button', { name: 'View Student Details' }));
+    expect(screen.getByText(/Enrollment: 24CO101/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to Students' }));
+    await user.click(screen.getByRole('button', { name: 'Assignments' }));
+
+    const p8Card = screen
+      .getByRole('heading', { name: /Draft an E-mail Correctly/i })
+      .closest('article');
+    await user.click(within(p8Card).getByRole('button', { name: 'View Student Submissions' }));
+
+    // Shows both submitted (Aarav) and Not Submitted (Sneha), never Unallocated Student
+    expect(screen.getByText('Aarav Patil')).toBeInTheDocument();
+    expect(screen.getByText('Sneha Joshi')).toBeInTheDocument();
+    expect(screen.queryByText('Unallocated Student')).not.toBeInTheDocument();
+
+    // Filter to Pending Evaluation -> shows Aarav only
+    await user.click(screen.getByRole('button', { name: 'Pending Evaluation' }));
     expect(screen.getByText('Aarav Patil')).toBeInTheDocument();
     expect(screen.queryByText('Sneha Joshi')).not.toBeInTheDocument();
 
-    // Open Review & Grade Emails
-    await user.click(screen.getByRole('button', { name: /Review & Grade Emails/i }));
+    // Open individual evaluation
+    await user.click(screen.getByRole('button', { name: /Evaluate \/ Manage/i }));
     expect(
-      screen.getByRole('heading', { name: /Review Practical 8: Aarav Patil/i }),
+      screen.getByRole('heading', { name: /Practical 8: Aarav Patil/i }),
     ).toBeInTheDocument();
 
-    // All 4 email cards present
-    expect(screen.getByText('Email 1 of 4')).toBeInTheDocument();
-    expect(screen.getByText('Email 4 of 4')).toBeInTheDocument();
-
-    // Score Email 1 criteria and add teacher feedback (paste must NOT be blocked on teacher feedback)
+    // Score Email 1 and publish
     const email1Card = screen.getByText('Email 1 of 4').closest('article');
     const scoreInputs = within(email1Card).getAllByRole('spinbutton');
     await user.clear(scoreInputs[0]);
     await user.type(scoreInputs[0], '1');
     const fbInput = within(email1Card).getByLabelText(/Written Feedback for Email 1/i);
     fireEvent.paste(fbInput);
-    expect(
-      screen.queryByText(/Copy-paste is disabled/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Copy-paste is disabled/i)).not.toBeInTheDocument();
     await user.type(fbInput, 'Clear subject line and polite tone.');
 
     await user.type(
@@ -253,5 +310,20 @@ describe('Teacher Dashboard & Per-Email Rubric Evaluation', () => {
     expect(
       await screen.findByText(/Marks and feedback published/i),
     ).toBeInTheDocument();
+
+    // Enable Resubmission
+    await user.type(
+      screen.getByLabelText(/Resubmission instruction/i),
+      'Please improve Email 2 closing.',
+    );
+    await user.click(screen.getByRole('button', { name: 'Enable Resubmission' }));
+    expect(mockSetResubmissionPermission).toHaveBeenCalledWith(
+      expect.objectContaining({
+        studentId: 's1',
+        practicalId: 'practical-8',
+        teacherId: 'teacher-1',
+        isEnabled: true,
+      }),
+    );
   });
 });

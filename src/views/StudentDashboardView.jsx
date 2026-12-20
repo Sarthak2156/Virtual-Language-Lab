@@ -8,7 +8,10 @@ const SUBJECTS = [
   { code: '7G602', label: '7G602 · Professional Communication' },
 ];
 
-function getAttemptStatusLabel(attempt, evaluationType) {
+function getPracticalStatusInfo(attempt, evaluationType, resubmissionEnabled) {
+  if (resubmissionEnabled) {
+    return { label: 'Resubmission Available', tone: 'info' };
+  }
   if (!attempt) {
     return { label: 'Not Started', tone: 'neutral' };
   }
@@ -17,13 +20,16 @@ function getAttemptStatusLabel(attempt, evaluationType) {
   }
   if (attempt.status === 'submitted') {
     return evaluationType === 'automatic'
-      ? { label: 'Completed', tone: 'success' }
-      : { label: 'Submitted · Pending Review', tone: 'info' };
+      ? { label: 'Submitted · Completed', tone: 'success' }
+      : { label: 'Submitted · Pending Evaluation', tone: 'info' };
   }
   return { label: 'In Progress', tone: 'info' };
 }
 
-function getEvaluationStatusText(attempt, evaluationType) {
+function getEvaluationStatusText(attempt, evaluationType, resubmissionEnabled) {
+  if (resubmissionEnabled) {
+    return 'Teacher enabled resubmission';
+  }
   if (!attempt) {
     return 'Not attempted yet';
   }
@@ -34,20 +40,21 @@ function getEvaluationStatusText(attempt, evaluationType) {
     return 'Evaluated by teacher';
   }
   return evaluationType === 'automatic'
-    ? 'Auto-scored (Complete)'
+    ? 'Auto-scored (Submitted)'
     : 'Awaiting teacher evaluation';
 }
 
 export default function StudentDashboardView({
   profile,
+  allocation = { batch: null, teachers: [] },
   practicals,
   attempts = [],
   publishedEvaluations = [],
+  resubmissionPermissions = [],
   localSavedAttempt = null,
   cloudSavedAttempt = null,
   isLoading = false,
   syncError = '',
-  onOpenProfile,
   onStartPractical,
   onResumePractical,
   onOpenPractical8,
@@ -89,14 +96,22 @@ export default function StudentDashboardView({
     }
   }
 
-  const completedCount = practicalList.filter((p) => {
+  const submittedCount = practicalList.filter((p) => {
     const a = latestByPracticalId[p.id];
     return a && (a.status === 'submitted' || a.status === 'evaluated');
   }).length;
 
-  const attemptedCount = Object.keys(latestByPracticalId).length;
-  const pendingCount = Math.max(0, practicalList.length - completedCount);
-  const latestP3 = latestByPracticalId['practical-3'] ?? null;
+  const evaluatedCount = practicalList.filter((p) => {
+    const a = latestByPracticalId[p.id];
+    return a && a.status === 'evaluated';
+  }).length;
+
+  const pendingCount = Math.max(0, practicalList.length - submittedCount);
+
+  const teacherNames =
+    allocation?.teachers?.length > 0
+      ? allocation.teachers.map((t) => t.full_name || t.email).join(', ')
+      : 'Not assigned yet';
 
   const filteredPracticals =
     selectedSubject === 'all'
@@ -105,83 +120,73 @@ export default function StudentDashboardView({
 
   return (
     <div className={styles.page}>
-      {/* Student Profile Summary Card */}
-      <section className={styles.heroCard} aria-labelledby="student-welcome-heading">
-        <div className={styles.heroTop}>
+      {/* Compact Student Strip (Assignments stay immediately visible above the fold) */}
+      <section className={styles.compactBanner} aria-labelledby="student-welcome-heading">
+        <div className={styles.bannerTop}>
           <div>
-            <StatusBadge tone="info">Student Portal</StatusBadge>
             <h1 id="student-welcome-heading" className={styles.title}>
               Welcome, {profile?.full_name || profile?.email || 'Student'}
             </h1>
-            <p className={styles.subtitle}>
-              Track your syllabus practicals, progress, automatic scores, and
-              teacher feedback.
+            <p className={styles.compactMeta}>
+              <span>
+                <strong>Enrollment:</strong> {profile?.roll_number || '—'}
+              </span>
+              <span>·</span>
+              <span>
+                <strong>Branch:</strong> {profile?.department || '—'}
+              </span>
+              <span>·</span>
+              <span>
+                <strong>Batch:</strong> {allocation?.batch?.name || 'Unassigned'}
+              </span>
+              <span>·</span>
+              <span>
+                <strong>Teacher:</strong> {teacherNames}
+              </span>
             </p>
           </div>
-          {onOpenProfile && (
-            <button
-              type="button"
-              className={styles.outlineButton}
-              onClick={onOpenProfile}
-            >
-              Edit Profile
-            </button>
-          )}
+          <div className={styles.progressBadge}>
+            <span className={styles.progressNum}>
+              {submittedCount} / {practicalList.length}
+            </span>
+            <span className={styles.progressLabel}>Submitted</span>
+          </div>
         </div>
-
-        <dl className={styles.profileMeta}>
-          <div>
-            <dt>Email</dt>
-            <dd>{profile?.email || '—'}</dd>
-          </div>
-          <div>
-            <dt>Roll No.</dt>
-            <dd>{profile?.roll_number || 'Not set'}</dd>
-          </div>
-          <div>
-            <dt>Department</dt>
-            <dd>{profile?.department || 'Not set'}</dd>
-          </div>
-          <div>
-            <dt>Semester</dt>
-            <dd>{profile?.semester || 'Not set'}</dd>
-          </div>
-        </dl>
       </section>
 
       {syncError && (
         <div className={styles.warningBanner} role="alert">
-          <strong>Sync Notice:</strong> {syncError}
+          <strong>Notice:</strong> {syncError}
         </div>
       )}
 
-      {/* Progress & Score Overview Tiles */}
-      <section aria-label="Practical summary metrics" className={styles.statsGrid}>
+      {/* Compact Assignment Progress Summary */}
+      <section aria-label="Assignment progress summary" className={styles.statsGrid}>
         <div className={styles.statTile}>
-          <span className={styles.statLabel}>Available Practicals</span>
+          <span className={styles.statLabel}>Total Practicals</span>
           <strong className={styles.statValue}>{practicalList.length}</strong>
-        </div>
-        <div className={styles.statTile}>
-          <span className={styles.statLabel}>Attempted</span>
-          <strong className={styles.statValue}>{attemptedCount}</strong>
-        </div>
-        <div className={styles.statTile}>
-          <span className={styles.statLabel}>Completed</span>
-          <strong className={styles.statValue}>{completedCount}</strong>
         </div>
         <div className={styles.statTile}>
           <span className={styles.statLabel}>Pending</span>
           <strong className={styles.statValue}>{pendingCount}</strong>
         </div>
+        <div className={styles.statTile}>
+          <span className={styles.statLabel}>Submitted</span>
+          <strong className={styles.statValue}>{submittedCount}</strong>
+        </div>
+        <div className={styles.statTile}>
+          <span className={styles.statLabel}>Evaluated</span>
+          <strong className={styles.statValue}>{evaluatedCount}</strong>
+        </div>
       </section>
 
-      {/* Subjects & Practical Cards */}
+      {/* Main Focus: Practicals & Assignments */}
       <section aria-labelledby="practicals-heading" className={styles.section}>
         <div className={styles.sectionHeader}>
           <h2 id="practicals-heading" className={styles.sectionHeading}>
-            Subjects &amp; Practical Activities
+            Practical Assignments
           </h2>
-          {isLoading && <span className={styles.loadingText}>Syncing with Supabase...</span>}
+          {isLoading && <span className={styles.loadingText}>Syncing...</span>}
         </div>
 
         <div className={styles.filterBar} role="group" aria-label="Filter by subject">
@@ -204,12 +209,22 @@ export default function StudentDashboardView({
           {filteredPracticals.map((practical) => {
             const isPractical3 = practical.id === 'practical-3';
             const latestAttempt = latestByPracticalId[practical.id] ?? null;
-            const statusInfo = getAttemptStatusLabel(
+            const resubPermission = resubmissionPermissions.find(
+              (rp) => rp.practical_id === practical.id && rp.is_enabled === true,
+            );
+            const resubmissionEnabled = Boolean(resubPermission);
+
+            const statusInfo = getPracticalStatusInfo(
               latestAttempt,
               practical.evaluation_type,
+              resubmissionEnabled,
             );
 
-            // Check resumable state for Practical 3 (cloud first, then local fallback)
+            const isSubmittedOrEvaluated =
+              latestAttempt &&
+              (latestAttempt.status === 'submitted' ||
+                latestAttempt.status === 'evaluated');
+
             const activeResume = isPractical3
               ? cloudSavedAttempt && cloudSavedAttempt.stage !== 'landing'
                 ? cloudSavedAttempt
@@ -220,13 +235,8 @@ export default function StudentDashboardView({
                   : null
               : null;
 
-            const isCompleted =
-              latestAttempt &&
-              (latestAttempt.status === 'submitted' ||
-                latestAttempt.status === 'evaluated');
-
             const progressPercent = latestAttempt
-              ? isCompleted
+              ? isSubmittedOrEvaluated
                 ? 100
                 : Math.min(90, Math.round(latestAttempt.percentage ?? 0))
               : 0;
@@ -237,9 +247,7 @@ export default function StudentDashboardView({
                   <span className={styles.courseTag}>
                     {practical.subject_name} · Course Code {practical.subject_code}
                   </span>
-                  <StatusBadge tone={statusInfo.tone}>
-                    {statusInfo.label}
-                  </StatusBadge>
+                  <StatusBadge tone={statusInfo.tone}>{statusInfo.label}</StatusBadge>
                 </div>
 
                 <p className={styles.practicalNumber}>
@@ -253,7 +261,9 @@ export default function StudentDashboardView({
                     <span className={styles.detailLabel}>Score</span>
                     <strong className={styles.detailValue}>
                       {latestAttempt && isPractical3
-                        ? `${Number(latestAttempt.auto_score)} / ${Number(latestAttempt.auto_max_score || practical.max_marks)} (${Math.round(Number(latestAttempt.percentage ?? 0))}%)`
+                        ? latestAttempt.teacher_marks != null
+                          ? `${Number(latestAttempt.teacher_marks)} / ${Number(latestAttempt.max_marks || practical.max_marks)} (${Math.round(Number(latestAttempt.percentage ?? 0))}%)`
+                          : `${Number(latestAttempt.auto_score)} / ${Number(latestAttempt.auto_max_score || practical.max_marks)} (${Math.round(Number(latestAttempt.percentage ?? 0))}%)`
                         : latestAttempt?.teacher_marks != null
                           ? `${Number(latestAttempt.teacher_marks)} / ${Number(practical.max_marks)} (${Math.round(Number(latestAttempt.percentage ?? 0))}%)`
                           : '—'}
@@ -262,7 +272,11 @@ export default function StudentDashboardView({
                   <div>
                     <span className={styles.detailLabel}>Evaluation Status</span>
                     <strong className={styles.detailValue}>
-                      {getEvaluationStatusText(latestAttempt, practical.evaluation_type)}
+                      {getEvaluationStatusText(
+                        latestAttempt,
+                        practical.evaluation_type,
+                        resubmissionEnabled,
+                      )}
                     </strong>
                   </div>
                 </div>
@@ -270,7 +284,7 @@ export default function StudentDashboardView({
                 {latestAttempt && (
                   <div className={styles.progressBlock}>
                     <div className={styles.progressMeta}>
-                      <span>Progress</span>
+                      <span>Progress (Attempt #{latestAttempt.attempt_number})</span>
                       <span>{progressPercent}%</span>
                     </div>
                     <div className={styles.progressTrack}>
@@ -288,47 +302,97 @@ export default function StudentDashboardView({
                   </div>
                 )}
 
+                {resubmissionEnabled && resubPermission?.reason && (
+                  <div className={styles.feedbackBox}>
+                    <strong>Resubmission Note:</strong> {resubPermission.reason}
+                  </div>
+                )}
+
                 {isPractical3 ? (
                   <div className={styles.actions}>
-                    {activeResume && (
+                    {!latestAttempt && !activeResume && (
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        onClick={() => onStartPractical(practical.id)}
+                      >
+                        Start Practical
+                      </button>
+                    )}
+
+                    {!isSubmittedOrEvaluated && activeResume && (
                       <button
                         type="button"
                         className={styles.primaryButton}
                         onClick={() => onResumePractical(activeResume)}
                       >
-                        {isCompleted ? 'View Last Result' : 'Resume Practical'}
+                        Resume Practical
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      className={activeResume ? styles.secondaryButton : styles.primaryButton}
-                      onClick={() => onStartPractical(practical.id)}
-                    >
-                      {activeResume
-                        ? isCompleted
-                          ? 'Retry Practical'
-                          : 'Start Fresh'
-                        : 'Start Practical'}
-                    </button>
+                    {isSubmittedOrEvaluated && activeResume && (
+                      <button
+                        type="button"
+                        className={
+                          resubmissionEnabled ? styles.secondaryButton : styles.primaryButton
+                        }
+                        onClick={() => onResumePractical(activeResume)}
+                      >
+                        View Last Result
+                      </button>
+                    )}
+
+                    {isSubmittedOrEvaluated && resubmissionEnabled && (
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        onClick={() => onStartPractical(practical.id)}
+                      >
+                        Start Resubmission
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className={styles.actions}>
-                    <button
-                      type="button"
-                      className={styles.primaryButton}
-                      onClick={() =>
-                        onOpenPractical8 && onOpenPractical8(latestAttempt)
-                      }
-                    >
-                      {!latestAttempt
-                        ? 'Start Practical'
-                        : latestAttempt.status === 'evaluated'
+                    {(!isSubmittedOrEvaluated || !latestAttempt) && (
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        onClick={() =>
+                          onOpenPractical8 && onOpenPractical8(latestAttempt, false)
+                        }
+                      >
+                        {!latestAttempt ? 'Start Practical' : 'Continue Email Drafts'}
+                      </button>
+                    )}
+
+                    {isSubmittedOrEvaluated && (
+                      <button
+                        type="button"
+                        className={
+                          resubmissionEnabled ? styles.secondaryButton : styles.primaryButton
+                        }
+                        onClick={() =>
+                          onOpenPractical8 && onOpenPractical8(latestAttempt, false)
+                        }
+                      >
+                        {latestAttempt.status === 'evaluated'
                           ? 'View Marks & Feedback'
-                          : latestAttempt.status === 'submitted'
-                            ? 'View Submission'
-                            : 'Continue Email Drafts'}
-                    </button>
+                          : 'View Submission'}
+                      </button>
+                    )}
+
+                    {isSubmittedOrEvaluated && resubmissionEnabled && (
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        onClick={() =>
+                          onOpenPractical8 && onOpenPractical8(latestAttempt, true)
+                        }
+                      >
+                        Start Resubmission
+                      </button>
+                    )}
                   </div>
                 )}
               </article>
@@ -340,20 +404,19 @@ export default function StudentDashboardView({
       {/* Attempt History & Teacher Feedback */}
       <section aria-labelledby="history-heading" className={styles.historyCard}>
         <h2 id="history-heading" className={styles.sectionHeading}>
-          Attempt History &amp; Teacher Feedback
+          Submission History &amp; Teacher Feedback
         </h2>
 
         {attempts.length === 0 ? (
           <p className={styles.emptyText}>
-            No practical attempts recorded yet. Start Practical 3 above to save
-            your progress and score to your student profile.
+            No practical attempts recorded yet. Start Practical 3 or Practical 8 above.
           </p>
         ) : (
           <ul className={styles.historyList}>
             {attempts.map((attempt) => {
               const prac = practicalList.find((p) => p.id === attempt.practical_id);
               const evalType = prac?.evaluation_type ?? 'automatic';
-              const badge = getAttemptStatusLabel(attempt, evalType);
+              const badge = getPracticalStatusInfo(attempt, evalType, false);
               const relatedEvals = publishedEvaluations.filter(
                 (ev) => ev.attempt_id === attempt.id,
               );
@@ -369,7 +432,7 @@ export default function StudentDashboardView({
                       </strong>
                       <p className={styles.historyMeta}>
                         Attempt #{attempt.attempt_number} ·{' '}
-                        {getEvaluationStatusText(attempt, evalType)}
+                        {getEvaluationStatusText(attempt, evalType, false)}
                       </p>
                     </div>
                     <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
@@ -378,10 +441,10 @@ export default function StudentDashboardView({
                   <p className={styles.historyScore}>
                     Score:{' '}
                     <strong>
-                      {evalType === 'automatic'
-                        ? `${Number(attempt.auto_score)} / ${Number(attempt.auto_max_score || prac?.max_marks || 16)}`
-                        : attempt.teacher_marks != null
-                          ? `${Number(attempt.teacher_marks)} / ${Number(attempt.max_marks || prac?.max_marks || 20)}`
+                      {attempt.teacher_marks != null
+                        ? `${Number(attempt.teacher_marks)} / ${Number(attempt.max_marks || prac?.max_marks || 20)}`
+                        : evalType === 'automatic'
+                          ? `${Number(attempt.auto_score)} / ${Number(attempt.auto_max_score || prac?.max_marks || 16)}`
                           : 'Pending teacher evaluation'}
                     </strong>
                     {(evalType === 'automatic' || attempt.teacher_marks != null) &&
@@ -410,12 +473,6 @@ export default function StudentDashboardView({
           </ul>
         )}
       </section>
-
-      {latestP3 && (
-        <p className={styles.footerNote}>
-          Latest Practical 3 record synced from Supabase (Attempt #{latestP3.attempt_number}).
-        </p>
-      )}
     </div>
   );
 }
