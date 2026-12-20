@@ -7,8 +7,8 @@ const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).so
 const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
 
 describe('V2 SQL Migrations Static Security Audit', () => {
-  it('contains 19 clean ordered V2 migrations', () => {
-    expect(files.length).toBe(19);
+  it('contains 21 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(21);
   });
 
   it('enables RLS on every public application table and revokes anon access', () => {
@@ -99,5 +99,12 @@ describe('V2 SQL Migrations Static Security Audit', () => {
     expect(allSql).toMatch(/create or replace function public\.delete_test_teacher_allocation/i);
     expect(allSql).toMatch(/Cannot create or move a batch under an archived academic year/i);
     expect(allSql).toMatch(/Cannot restore because an active teacher allocation already exists for this batch and subject/i);
+    expect(allSql).toMatch(/create or replace function public\.get_practical_scenario/i);
+    expect(allSql).toMatch(/create or replace function private\.get_demo_email_scenario/i);
+    expect(allSql).toMatch(/This practical allows only one final submission per student/i);
+    expect(allSql).toMatch(/This practical allows only one final submission\. Resubmission cannot be granted/i);
+    expect(allSql).toMatch(/Professional Email Writing/i);
+    expect(allSql).toMatch(/create or replace function private\.validate_attempt_response\(\)[\s\S]*?security definer/i);
+    expect(allSql).toMatch(/create policy rubric_select_student_published on public\.activity_rubric_scores/i);
   });
 });

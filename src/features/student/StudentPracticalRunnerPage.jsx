@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   studentFetchPracticalWorkspace,
   studentSaveResponse,
@@ -8,16 +8,18 @@ import {
 } from '../../lib/api.js';
 import ActivityRenderer from '../practical-engine/ActivityRenderer.jsx';
 import { formatDateTime } from '../../lib/validation.js';
-import { Alert, Badge, LoadingState, PageHeader } from '../../components/UI.jsx';
+import { Alert, Badge, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
 
 export default function StudentPracticalRunnerPage() {
   const { assignmentId } = useParams();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
 
   async function load() {
     try {
@@ -37,6 +39,9 @@ export default function StudentPracticalRunnerPage() {
   }
 
   useEffect(() => {
+    setDrafts({});
+    setData(null);
+    setLoading(true);
     load();
   }, [assignmentId]);
 
@@ -74,11 +79,9 @@ export default function StudentPracticalRunnerPage() {
     }
   }
 
-  async function handleSubmit() {
+  async function executeSubmit() {
     if (!data?.activeAttempt) return;
-    if (!window.confirm('Submit your practical now? You will not be able to edit this attempt after submitting.')) {
-      return;
-    }
+    setConfirmSubmitOpen(false);
     setError(''); setSuccess(''); setBusy(true);
     try {
       for (const act of data.activities) {
@@ -90,13 +93,8 @@ export default function StudentPracticalRunnerPage() {
           });
         }
       }
-      const submitted = await studentSubmitAttempt(data.activeAttempt.id);
-      setSuccess(
-        submitted.is_late
-          ? 'Submitted successfully (flagged as late submission).'
-          : 'Submitted successfully!',
-      );
-      await load();
+      await studentSubmitAttempt(data.activeAttempt.id);
+      navigate(`/student/practicals/${assignmentId}/status`, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -104,13 +102,24 @@ export default function StudentPracticalRunnerPage() {
     }
   }
 
+  function handleSubmit() {
+    if (!data?.activeAttempt) return;
+    setConfirmSubmitOpen(true);
+  }
+
   if (loading) return <LoadingState message="Loading practical workspace…" />;
   if (!data) return <Alert variant="error">{error || 'Practical not found.'}</Alert>;
 
-  const { assignment, activities, attempts, activeAttempt, evaluation, hasResubmissionPermission } = data;
+  const { assignment, activities, attempts, activeAttempt, evaluation, hasResubmissionPermission, scenario } = data;
   const version = assignment.practical_versions;
+  const isSingleAttempt = Number(version?.config_json?.maxAttempts) === 1;
   const isAvailable = Boolean(assignment.is_open);
   const isDraftEditable = isAvailable && activeAttempt?.status === 'in_progress';
+
+  if (activeAttempt && activeAttempt.status !== 'in_progress' && (isSingleAttempt || !hasResubmissionPermission)) {
+    navigate(`/student/practicals/${assignmentId}/status`, { replace: true });
+    return <LoadingState message="Loading submission status…" />;
+  }
 
   return (
     <div>
@@ -154,7 +163,7 @@ export default function StudentPracticalRunnerPage() {
           </div>
         )}
 
-        {activeAttempt && !isDraftEditable && isAvailable && hasResubmissionPermission && (
+        {activeAttempt && !isDraftEditable && isAvailable && hasResubmissionPermission && !isSingleAttempt && (
           <div style={{ marginTop: '1rem' }}>
             <Alert variant="warning">Your teacher has granted one resubmission opportunity.</Alert>
             <button type="button" className="vll-btn vll-btn-primary" disabled={busy} onClick={handleStartOrResubmit}>
@@ -163,6 +172,25 @@ export default function StudentPracticalRunnerPage() {
           </div>
         )}
       </div>
+
+      {scenario && (
+        <div className="vll-card" style={{ borderColor: 'var(--color-navy)', background: 'var(--color-bg-subtle)' }}>
+          <h2 style={{ marginTop: 0, fontSize: '1.05rem', color: 'var(--color-navy)' }}>
+            Your Assigned Scenario
+          </h2>
+          <div className="vll-grid vll-grid-2" style={{ gap: '0.55rem', fontSize: '0.92rem' }}>
+            <div><strong>Company:</strong> {scenario.company}</div>
+            <div><strong>HR Manager:</strong> {scenario.hrManager}</div>
+            <div><strong>Internship Role:</strong> {scenario.role}</div>
+            <div><strong>Duration:</strong> {scenario.duration}</div>
+            <div><strong>Technical Skill to Highlight:</strong> {scenario.skill}</div>
+            <div><strong>Academic Project / Achievement:</strong> {scenario.project}</div>
+          </div>
+          <div style={{ marginTop: '0.6rem', fontSize: '0.92rem' }}>
+            <strong>Special Requirement / Challenge:</strong> {scenario.challenge}
+          </div>
+        </div>
+      )}
 
       {evaluation && (
         <div className="vll-card" style={{ borderColor: 'var(--color-success-border)', background: 'var(--color-success-bg)' }}>
@@ -180,6 +208,7 @@ export default function StudentPracticalRunnerPage() {
               key={act.id}
               activity={act}
               value={drafts[act.id]}
+              scenario={scenario}
               disabled={!isDraftEditable || busy}
               onChange={(val) => setDrafts((prev) => ({ ...prev, [act.id]: val }))}
             />
@@ -187,6 +216,11 @@ export default function StudentPracticalRunnerPage() {
 
           {isDraftEditable && (
             <div className="vll-card">
+              {isSingleAttempt && (
+                <Alert variant="warning">
+                  This practical allows only one final submission. Once submitted, your answers cannot be changed. Please review your responses carefully before submitting.
+                </Alert>
+              )}
               <div className="vll-actions">
                 <button type="button" className="vll-btn vll-btn-secondary" disabled={busy} onClick={handleSaveDrafts}>
                   {busy ? 'Saving…' : 'Save Draft'}
@@ -236,6 +270,24 @@ export default function StudentPracticalRunnerPage() {
           </div>
         </div>
       )}
+
+      <Modal open={confirmSubmitOpen} title="Confirm Final Submission" onClose={() => !busy && setConfirmSubmitOpen(false)}>
+        <div style={{ display: 'grid', gap: '0.85rem' }}>
+          <Alert variant="warning">
+            {isSingleAttempt
+              ? 'This practical allows only one final submission. Once submitted, your answers cannot be changed. Please review your responses carefully before submitting.'
+              : 'Submit your practical now? You will not be able to edit this attempt after submitting.'}
+          </Alert>
+          <div className="vll-actions" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="vll-btn vll-btn-secondary" disabled={busy} onClick={() => setConfirmSubmitOpen(false)}>
+              Review Answers
+            </button>
+            <button type="button" className="vll-btn vll-btn-primary" disabled={busy} onClick={executeSubmit}>
+              {busy ? 'Submitting…' : 'Confirm & Submit'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

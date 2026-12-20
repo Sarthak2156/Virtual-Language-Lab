@@ -14,7 +14,7 @@ Link the CLI **only** to your staging project ref and push migrations:
 npx supabase link --project-ref <STAGING_PROJECT_REF>
 npx supabase db push
 ```
-*(Alternatively, execute migrations `20261220100100` through `20261220101900` in order in the staging SQL Editor.)*
+*(Alternatively, execute migrations `20261220100100` through `20261220102100` in order in the staging SQL Editor.)*
 
 ## 3. Deploy Edge Functions & Secrets
 ```powershell

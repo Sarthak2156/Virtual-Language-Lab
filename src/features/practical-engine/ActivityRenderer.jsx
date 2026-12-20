@@ -1,15 +1,37 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { getActivityType } from './activityRegistry.js';
 import { Badge } from '../../components/UI.jsx';
 
-export default function ActivityRenderer({ activity, value, onChange, disabled = false }) {
+export default function ActivityRenderer({ activity, value, onChange, disabled = false, scenario = null }) {
   const def = getActivityType(activity.activity_type);
   const config = activity.config_json ?? {};
   const response = value ?? def?.createEmptyResponse?.() ?? {};
+  const [pasteNotice, setPasteNotice] = useState('');
+
+  function blockPaste(e) {
+    if (disabled) return;
+    e.preventDefault();
+    setPasteNotice('Please write your email yourself. Pasting content is disabled for this activity.');
+  }
+
+  function handleBodyKeyDown(e) {
+    if (disabled) return;
+    const isPasteShortcut =
+      ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') ||
+      (e.shiftKey && e.key === 'Insert');
+    if (isPasteShortcut) {
+      e.preventDefault();
+      setPasteNotice('Please write your email yourself. Pasting content is disabled for this activity.');
+    }
+  }
 
   function update(patch) {
     if (disabled) return;
-    onChange?.({ ...response, ...patch });
+    const base =
+      activity.activity_type === 'email_draft' && !response.to && scenario?.hrEmail
+        ? { ...response, to: scenario.hrEmail }
+        : response;
+    onChange?.({ ...base, ...patch });
   }
 
   return (
@@ -149,11 +171,14 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
             <input
               id={`email-to-${activity.id}`}
               className="vll-input"
-              value={response.to ?? ''}
+              value={response.to ? response.to : (scenario?.hrEmail ?? '')}
               disabled={disabled}
-              placeholder="recipient@example.com"
+              placeholder="hr@company.demo.vll"
               onChange={(e) => update({ to: e.target.value })}
             />
+            {scenario?.hrManager && (
+              <span className="vll-hint">Simulated HR recipient: {scenario.hrManager}</span>
+            )}
           </div>
           <div className="vll-field">
             <label htmlFor={`email-sub-${activity.id}`}>Subject</label>
@@ -167,17 +192,47 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
             />
           </div>
           <div className="vll-field">
-            <label htmlFor={`email-body-${activity.id}`}>Body</label>
+            <label htmlFor={`email-body-${activity.id}`}>Email Body</label>
             <textarea
               id={`email-body-${activity.id}`}
               className="vll-textarea"
-              style={{ minHeight: '160px' }}
+              style={{ minHeight: '180px' }}
               value={response.body ?? ''}
               disabled={disabled}
-              placeholder="Salutation, message body, and sign-off…"
-              onChange={(e) => update({ body: e.target.value })}
+              placeholder="Professional greeting, self-introduction, internship request, skills/project, challenge response, and polite closing…"
+              onPaste={blockPaste}
+              onDrop={blockPaste}
+              onKeyDown={handleBodyKeyDown}
+              onChange={(e) => {
+                if (pasteNotice) setPasteNotice('');
+                update({ body: e.target.value });
+              }}
             />
+            {pasteNotice && (
+              <div className="vll-alert vll-alert-warning" role="status" style={{ marginTop: '0.35rem', marginBottom: 0 }}>
+                {pasteNotice}
+              </div>
+            )}
+            {config.suggestedWords && (
+              <span className="vll-hint">
+                Word count: {String(response.body ?? '').trim() ? String(response.body ?? '').trim().split(/\s+/).length : 0} (suggested: {config.suggestedWords} words)
+              </span>
+            )}
           </div>
+          {(config.fields?.includes('signature') || response.signature !== undefined) && (
+            <div className="vll-field">
+              <label htmlFor={`email-sig-${activity.id}`}>Signature</label>
+              <textarea
+                id={`email-sig-${activity.id}`}
+                className="vll-textarea"
+                style={{ minHeight: '72px' }}
+                value={response.signature ?? ''}
+                disabled={disabled}
+                placeholder="Sincerely,&#10;Your Full Name&#10;Diploma Computer Engineering&#10;Phone / Email"
+                onChange={(e) => update({ signature: e.target.value })}
+              />
+            </div>
+          )}
         </div>
       )}
     </div>

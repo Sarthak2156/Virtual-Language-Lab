@@ -101,7 +101,9 @@ export default function StudentDashboardPage() {
                             {pubEval ? (
                               <Badge variant="success">Evaluated ({pubEval.total_marks}/{pubEval.max_marks})</Badge>
                             ) : latest ? (
-                              <Badge variant={latest.status === 'submitted' ? 'warning' : 'info'}>{latest.status}</Badge>
+                              <Badge variant={latest.status === 'submitted' ? 'warning' : 'info'}>
+                                {latest.status === 'submitted' ? 'Submitted — Awaiting Evaluation' : latest.status}
+                              </Badge>
                             ) : (
                               <Badge variant="neutral">{a.is_open ? 'Not Started' : 'Unavailable'}</Badge>
                             )}
@@ -113,8 +115,15 @@ export default function StudentDashboardPage() {
                           {!a.is_open && !latest ? (
                             <span className="vll-hint">Currently unavailable</span>
                           ) : (
-                            <Link className="vll-btn vll-btn-primary vll-btn-sm" to={`/student/practicals/${a.id}`}>
-                              {!latest ? 'Start' : latest.status === 'in_progress' && a.is_open ? 'Continue' : hasPerm && a.is_open ? 'Resubmit' : 'View'}
+                            <Link
+                              className="vll-btn vll-btn-primary vll-btn-sm"
+                              to={
+                                latest && latest.status !== 'in_progress' && !(hasPerm && a.is_open)
+                                  ? `/student/practicals/${a.id}/status`
+                                  : `/student/practicals/${a.id}`
+                              }
+                            >
+                              {!latest ? 'Start' : latest.status === 'in_progress' && a.is_open ? 'Continue' : hasPerm && a.is_open ? 'Resubmit' : 'View Status'}
                             </Link>
                           )}
                         </td>
@@ -137,7 +146,9 @@ export default function StudentDashboardPage() {
                       {pubEval ? (
                         <Badge variant="success">{pubEval.total_marks}/{pubEval.max_marks}</Badge>
                       ) : latest ? (
-                        <Badge variant={latest.status === 'submitted' ? 'warning' : 'info'}>{latest.status}</Badge>
+                        <Badge variant={latest.status === 'submitted' ? 'warning' : 'info'}>
+                          {latest.status === 'submitted' ? 'Awaiting Evaluation' : latest.status}
+                        </Badge>
                       ) : (
                         <Badge variant="neutral">{a.is_open ? 'Pending' : 'Unavailable'}</Badge>
                       )}
@@ -153,8 +164,16 @@ export default function StudentDashboardPage() {
                     {!a.is_open && !latest ? (
                       <span className="vll-hint">Currently unavailable</span>
                     ) : (
-                      <Link className="vll-btn vll-btn-primary" style={{ width: '100%' }} to={`/student/practicals/${a.id}`}>
-                        {!latest ? 'Start Practical' : latest.status === 'in_progress' && a.is_open ? 'Continue Draft' : hasPerm && a.is_open ? 'Start Resubmission' : 'View Submission'}
+                      <Link
+                        className="vll-btn vll-btn-primary"
+                        style={{ width: '100%' }}
+                        to={
+                          latest && latest.status !== 'in_progress' && !(hasPerm && a.is_open)
+                            ? `/student/practicals/${a.id}/status`
+                            : `/student/practicals/${a.id}`
+                        }
+                      >
+                        {!latest ? 'Start Practical' : latest.status === 'in_progress' && a.is_open ? 'Continue Draft' : hasPerm && a.is_open ? 'Start Resubmission' : 'View Status'}
                       </Link>
                     )}
                   </div>

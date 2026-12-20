@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  adminAssignPractical,
   adminDeleteTestPractical,
   adminFetchPracticalManagement,
   adminSetAssignmentAvailability,
@@ -30,6 +31,8 @@ export default function AdminPracticalManagementPage() {
   });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [assignForm, setAssignForm] = useState({ practicalId: '', batchId: '', dueAt: '' });
+  const [assigning, setAssigning] = useState(false);
 
   async function load() {
     try {
@@ -117,7 +120,45 @@ export default function AdminPracticalManagementPage() {
     }
   }
 
+  async function handleAssignToBatch(e) {
+    e.preventDefault();
+    if (!assignForm.practicalId || !assignForm.batchId) return;
+    const prac = (data?.practicals ?? []).find((p) => p.id === assignForm.practicalId);
+    const pubVer = (data?.versions ?? []).find(
+      (v) => v.practical_id === assignForm.practicalId && v.status === 'published',
+    );
+    if (!prac || !pubVer) {
+      setError('Selected practical does not have a published version available to assign.');
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setAssigning(true);
+    try {
+      await adminAssignPractical({
+        practicalId: prac.id,
+        versionId: pubVer.id,
+        batchId: assignForm.batchId,
+        subjectId: prac.subject_id,
+        dueAt: assignForm.dueAt ? new Date(assignForm.dueAt).toISOString() : null,
+      });
+      setSuccess(`Assigned Practical #${prac.number}: ${prac.title} to the selected batch.`);
+      setAssignForm({ practicalId: '', batchId: '', dueAt: '' });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAssigning(false);
+    }
+  }
+
   if (loading) return <LoadingState message="Loading practical & assignment management…" />;
+
+  const publishedPracticals = (data?.practicals ?? []).filter((p) => {
+    if (p.is_active === false) return false;
+    return (data?.versions ?? []).some((v) => v.practical_id === p.id && v.status === 'published');
+  });
+  const activeBatches = (data?.batches ?? []).filter((b) => b.is_active !== false);
 
   const allRows = computeAdminProgressRows(data ?? {});
   const rows = filterAdminProgressRows(allRows, filters);
@@ -138,6 +179,64 @@ export default function AdminPracticalManagementPage() {
       />
       <Alert variant="error">{error}</Alert>
       <Alert variant="success">{success}</Alert>
+
+      {publishedPracticals.length > 0 && (
+        <div className="vll-card">
+          <h2 className="vll-section-title" style={{ marginTop: 0 }}>Assign Published Practical to Batch</h2>
+          <form onSubmit={handleAssignToBatch} className="vll-form-grid" style={{ alignItems: 'end' }}>
+            <div className="vll-field">
+              <label htmlFor="pm-assign-prac">Published Practical</label>
+              <select
+                id="pm-assign-prac"
+                className="vll-select"
+                value={assignForm.practicalId}
+                onChange={(e) => setAssignForm((f) => ({ ...f, practicalId: e.target.value }))}
+                required
+              >
+                <option value="">Select published practical…</option>
+                {publishedPracticals.map((p) => {
+                  const pubVer = (data?.versions ?? []).find((v) => v.practical_id === p.id && v.status === 'published');
+                  return (
+                    <option key={p.id} value={p.id}>
+                      #{p.number}: {p.title} ({p.subjects?.name ?? p.subjects?.code ?? 'Subject'} · {pubVer?.max_marks ?? 0} marks)
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div className="vll-field">
+              <label htmlFor="pm-assign-batch">Target Active Batch</label>
+              <select
+                id="pm-assign-batch"
+                className="vll-select"
+                value={assignForm.batchId}
+                onChange={(e) => setAssignForm((f) => ({ ...f, batchId: e.target.value }))}
+                required
+              >
+                <option value="">Select active batch…</option>
+                {activeBatches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name} — {b.department} (Sem {b.semester})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="vll-field">
+              <label htmlFor="pm-assign-due">Due Date (Optional)</label>
+              <input
+                id="pm-assign-due"
+                type="datetime-local"
+                className="vll-input"
+                value={assignForm.dueAt}
+                onChange={(e) => setAssignForm((f) => ({ ...f, dueAt: e.target.value }))}
+              />
+            </div>
+            <button type="submit" className="vll-btn vll-btn-primary" disabled={assigning}>
+              {assigning ? 'Assigning…' : 'Assign to Batch'}
+            </button>
+          </form>
+        </div>
+      )}
 
       <div className="vll-card">
         <div className="vll-form-grid" style={{ marginBottom: '0.75rem' }}>

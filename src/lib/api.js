@@ -891,6 +891,16 @@ export async function teacherFetchAssignmentManagement(assignmentId) {
   };
 }
 
+export async function fetchPracticalScenario(assignmentId, studentId = null) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('get_practical_scenario', {
+    p_assignment_id: assignmentId,
+    p_student_id: studentId,
+  });
+  if (error) throw new Error(error.message);
+  return data ?? null;
+}
+
 export async function teacherFetchAttemptReview(attemptId) {
   const client = ensureClient();
   const { data: attempt, error: aErr } = await client
@@ -934,6 +944,29 @@ export async function teacherFetchAttemptReview(attemptId) {
     rubricScores = rubricRes.data ?? [];
   }
 
+  let scenario = null;
+  if (attempt.practical_versions?.config_json?.hasScenario) {
+    try {
+      scenario = await fetchPracticalScenario(attempt.practical_assignment_id, attempt.student_id);
+    } catch {
+      scenario = null;
+    }
+  }
+
+  let rubricCriteria = [];
+  const keyRes = await client
+    .from('practical_activities')
+    .select('id, answer_key_json')
+    .eq('practical_version_id', attempt.practical_version_id);
+  if (!keyRes.error) {
+    for (const row of keyRes.data ?? []) {
+      if (Array.isArray(row.answer_key_json?.rubric)) {
+        rubricCriteria = row.answer_key_json.rubric;
+        break;
+      }
+    }
+  }
+
   return {
     attempt,
     activities: activities.data ?? [],
@@ -942,6 +975,8 @@ export async function teacherFetchAttemptReview(attemptId) {
     rubricScores,
     permissions: permissions.data ?? [],
     attemptHistory: history.data ?? [],
+    scenario,
+    rubricCriteria,
   };
 }
 
@@ -1034,12 +1069,7 @@ export async function studentFetchPracticalWorkspace(assignmentId) {
     .single();
   if (aErr) throw new Error(aErr.message);
 
-  const [activities, attempts, permissions] = await Promise.all([
-    client
-      .from('student_practical_activities')
-      .select('*')
-      .eq('practical_version_id', assignment.practical_version_id)
-      .order('sort_order'),
+  const [attempts, permissions] = await Promise.all([
     client
       .from('student_attempts')
       .select('*')
@@ -1055,16 +1085,45 @@ export async function studentFetchPracticalWorkspace(assignmentId) {
 
   const attemptList = attempts.data ?? [];
   const activeAttempt = attemptList.find((a) => a.status === 'in_progress') ?? attemptList[0] ?? null;
+  const targetVersionId = activeAttempt?.practical_version_id ?? assignment.practical_version_id;
+
+  const activities = await client
+    .from('student_practical_activities')
+    .select('*')
+    .eq('practical_version_id', targetVersionId)
+    .order('sort_order');
+
   let responses = [];
   let evaluation = null;
+  let rubricScores = [];
 
   if (activeAttempt) {
     const [respRes, evalRes] = await Promise.all([
       client.from('attempt_responses').select('*').eq('attempt_id', activeAttempt.id),
-      client.from('evaluations').select('*').eq('attempt_id', activeAttempt.id).eq('is_published', true).maybeSingle(),
+      client
+        .from('evaluations')
+        .select('*, profiles!evaluations_evaluated_by_fkey(full_name)')
+        .eq('attempt_id', activeAttempt.id)
+        .eq('is_published', true)
+        .maybeSingle(),
     ]);
     responses = respRes.data ?? [];
     evaluation = evalRes.data ?? null;
+
+    if (evaluation?.id) {
+      const rubricRes = await client
+        .from('activity_rubric_scores')
+        .select('id, activity_id, marks_awarded, remarks')
+        .eq('evaluation_id', evaluation.id);
+      if (!rubricRes.error) {
+        rubricScores = rubricRes.data ?? [];
+      }
+    }
+  }
+
+  let scenario = null;
+  if (assignment.practical_versions?.config_json?.hasScenario) {
+    scenario = await fetchPracticalScenario(assignmentId);
   }
 
   return {
@@ -1074,7 +1133,9 @@ export async function studentFetchPracticalWorkspace(assignmentId) {
     activeAttempt,
     responses,
     evaluation,
+    rubricScores,
     hasResubmissionPermission: (permissions.data ?? []).length > 0,
+    scenario,
   };
 }
 

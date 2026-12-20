@@ -105,10 +105,11 @@ export default function TeacherReviewPage() {
   if (loading) return <LoadingState message="Loading student submission…" />;
   if (!data) return <Alert variant="error">{error || 'Submission not found.'}</Alert>;
 
-  const { attempt, activities, responses, evaluation, permissions, attemptHistory = [] } = data;
+  const { attempt, activities, responses, evaluation, permissions, attemptHistory = [], scenario = null, rubricCriteria = [] } = data;
   const maxMarks = attempt.practical_versions?.max_marks ?? 0;
+  const isSingleAttempt = Number(attempt.practical_versions?.config_json?.maxAttempts) === 1;
   const hasActivePerm = permissions.some((p) => !p.consumed_at && !p.is_revoked);
-  const canGrantResubmission = attempt.status !== 'in_progress' && !hasActivePerm;
+  const canGrantResubmission = attempt.status !== 'in_progress' && !hasActivePerm && !isSingleAttempt;
 
   return (
     <div>
@@ -146,6 +147,40 @@ export default function TeacherReviewPage() {
         {attempt.auto_score != null && <Badge variant="success">Auto Score: {attempt.auto_score}</Badge>}
         <span className="vll-hint">Submitted: {formatDateTime(attempt.submitted_at)}</span>
       </div>
+
+      {scenario && (
+        <div className="vll-card" style={{ borderColor: 'var(--color-navy)', background: 'var(--color-bg-subtle)' }}>
+          <h2 className="vll-section-title" style={{ marginTop: 0 }}>Student&apos;s Assigned Scenario</h2>
+          <div className="vll-grid vll-grid-2" style={{ gap: '0.5rem', fontSize: '0.9rem' }}>
+            <div><strong>Company:</strong> {scenario.company}</div>
+            <div><strong>HR Manager:</strong> {scenario.hrManager}</div>
+            <div><strong>Role:</strong> {scenario.role}</div>
+            <div><strong>Duration:</strong> {scenario.duration}</div>
+            <div><strong>Skill:</strong> {scenario.skill}</div>
+            <div><strong>Project:</strong> {scenario.project}</div>
+          </div>
+          <div style={{ marginTop: '0.5rem', fontSize: '0.9rem' }}>
+            <strong>Special Requirement / Challenge:</strong> {scenario.challenge}
+          </div>
+        </div>
+      )}
+
+      {rubricCriteria.length > 0 && (
+        <div className="vll-card">
+          <h2 className="vll-section-title" style={{ marginTop: 0 }}>Evaluation Rubric Criteria (20 Marks Total)</h2>
+          <p className="vll-hint" style={{ marginTop: 0 }}>
+            Objective activities (Activity A &amp; B): <strong>{attempt.auto_score ?? 0} / 8</strong> · Written email composition (Activity C): <strong>up to 12 marks</strong>.
+          </p>
+          <div className="vll-grid vll-grid-2" style={{ gap: '0.45rem', fontSize: '0.88rem' }}>
+            {rubricCriteria.map((c) => (
+              <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', padding: '0.4rem 0.6rem', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)' }}>
+                <span>{c.label}</span>
+                <strong>{c.maxMarks} marks</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {attemptHistory.length > 1 && (
         <div className="vll-card">

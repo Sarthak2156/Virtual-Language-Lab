@@ -22,6 +22,7 @@ import TeacherReviewPage from '../features/teacher/TeacherReviewPage.jsx';
 
 import StudentDashboardPage from '../features/student/StudentDashboardPage.jsx';
 import StudentPracticalRunnerPage from '../features/student/StudentPracticalRunnerPage.jsx';
+import StudentSubmissionStatusPage from '../features/student/StudentSubmissionStatusPage.jsx';
 import StudentResultsPage from '../features/student/StudentResultsPage.jsx';
 import ProfilePage from '../features/student/ProfilePage.jsx';
 
@@ -173,6 +174,14 @@ export default function AppRouter() {
             element={
               <RequireRole roles={['student']}>
                 <PortalLayout><StudentPracticalRunnerPage /></PortalLayout>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/student/practicals/:assignmentId/status"
+            element={
+              <RequireRole roles={['student']}>
+                <PortalLayout><StudentSubmissionStatusPage /></PortalLayout>
               </RequireRole>
             }
           />

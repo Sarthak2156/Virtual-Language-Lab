@@ -36,6 +36,12 @@ export default function ActivityReviewRenderer({ activity, responseRow }) {
           <div><strong>Subject:</strong> {response.subject || '—'}</div>
           <hr style={{ border: 'none', borderTop: '1px solid var(--color-border)', margin: '0.5rem 0' }} />
           <div style={{ whiteSpace: 'pre-wrap' }}>{response.body || '—'}</div>
+          {response.signature && (
+            <>
+              <hr style={{ border: 'none', borderTop: '1px solid var(--color-border)', margin: '0.5rem 0' }} />
+              <div style={{ whiteSpace: 'pre-wrap' }}>{response.signature}</div>
+            </>
+          )}
         </div>
       );
     }
