@@ -7,8 +7,8 @@ const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).so
 const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
 
 describe('V2 SQL Migrations Static Security Audit', () => {
-  it('contains 24 clean ordered V2 migrations', () => {
-    expect(files.length).toBe(24);
+  it('contains 25 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(25);
   });
 
   it('enables RLS on every public application table and revokes anon access', () => {
