@@ -1,3 +1,4 @@
+
 -- ============================================================================
 -- Migration 016: Admin Practical Assignment Availability RPC & Submit Guard
 --   1. Adds public.set_practical_assignment_availability(uuid, boolean) for

@@ -52,6 +52,7 @@ export function createCompletePasswordChangeHandler(deps: CompletePasswordChange
 
       const userId = userData.user.id;
       const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+      const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
       const adminClient = deps.createAdminClient();
 
       const { data: profile, error: profErr } = await adminClient
@@ -71,6 +72,24 @@ export function createCompletePasswordChangeHandler(deps: CompletePasswordChange
 
       if (!profile || profile.is_active !== true) {
         return jsonResponse({ error: 'Forbidden: active account required.' }, 403, corsHeaders);
+      }
+
+      // Voluntary password changes (after initial forced setup) require verifying the current password.
+      if (profile.must_change_password !== true) {
+        if (!currentPassword) {
+          return jsonResponse({ error: 'Current password is required.' }, 400, corsHeaders);
+        }
+        const authEmail = userData.user.email ?? '';
+        if (!authEmail) {
+          return jsonResponse({ error: 'Unable to verify current credentials.' }, 400, corsHeaders);
+        }
+        const { error: verifyErr } = await callerClient.auth.signInWithPassword({
+          email: authEmail,
+          password: currentPassword,
+        });
+        if (verifyErr) {
+          return jsonResponse({ error: 'Current password is incorrect.' }, 401, corsHeaders);
+        }
       }
 
       const policyError = validateStrongPassword(newPassword, [profile.enrollment_number, profile.email]);
@@ -98,7 +117,7 @@ export function createCompletePasswordChangeHandler(deps: CompletePasswordChange
           password_changed_at: new Date().toISOString(),
         })
         .eq('id', userId)
-        .select('id, role, enrollment_number, email, full_name, department, designation, is_active, must_change_password, password_changed_at')
+        .select('id, role, enrollment_number, email, first_name, middle_name, surname, full_name, department, branch, designation, is_active, must_change_password, profile_completed, password_changed_at')
         .single();
 
       if (updateErr || !updatedProfile) {

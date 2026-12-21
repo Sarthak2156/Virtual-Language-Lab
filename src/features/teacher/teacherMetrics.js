@@ -290,3 +290,50 @@ export function filterAssignmentRoster(roster = [], filterKey = 'all', searchQue
     );
   });
 }
+
+export function computeEvaluationBreakdown({
+  activities = [],
+  responses = [],
+  rubric = {},
+  attemptAutoScore = null,
+}) {
+  let autoMax = 0;
+  let autoFromResponses = 0;
+  let hasResponseAutoMarks = false;
+  let manualMax = 0;
+  let manualAwarded = 0;
+
+  for (const act of activities) {
+    const actMax = Number(act.max_marks) || 0;
+    if (act.grading_mode === 'auto') {
+      autoMax += actMax;
+      const resp = responses.find((r) => r.activity_id === act.id);
+      if (resp && resp.auto_marks !== null && resp.auto_marks !== undefined) {
+        hasResponseAutoMarks = true;
+        autoFromResponses += Number(resp.auto_marks) || 0;
+      }
+    } else {
+      manualMax += actMax;
+      const raw = rubric?.[act.id]?.marks_awarded;
+      const val = raw === '' || raw === null || raw === undefined ? 0 : Number(raw);
+      if (Number.isFinite(val) && val > 0) {
+        manualAwarded += val;
+      }
+    }
+  }
+
+  const autoEarned = hasResponseAutoMarks
+    ? autoFromResponses
+    : Number(attemptAutoScore ?? 0) || 0;
+  const finalTotal = Number((autoEarned + manualAwarded).toFixed(2));
+  const totalMax = Number((autoMax + manualMax).toFixed(2));
+
+  return {
+    autoEarned: Number(autoEarned.toFixed(2)),
+    autoMax: Number(autoMax.toFixed(2)),
+    manualAwarded: Number(manualAwarded.toFixed(2)),
+    manualMax: Number(manualMax.toFixed(2)),
+    finalTotal,
+    totalMax,
+  };
+}

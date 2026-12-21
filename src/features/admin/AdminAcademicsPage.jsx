@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { DEPARTMENTS } from '../../lib/academics.js';
 import {
   adminAssignTeacherSubject,
   adminCreateAcademicYear,
@@ -468,7 +469,12 @@ export default function AdminAcademicsPage() {
               </div>
               <div className="vll-field">
                 <label htmlFor="b-dept">Department</label>
-                <input id="b-dept" className="vll-input" placeholder="e.g., Computer Engineering" value={batchForm.department} onChange={(e) => setBatchForm({ ...batchForm, department: e.target.value })} required />
+                <select id="b-dept" className="vll-select" value={batchForm.department} onChange={(e) => setBatchForm({ ...batchForm, department: e.target.value })} required>
+                  <option value="">Select department…</option>
+                  {DEPARTMENTS.map((dept) => (
+                    <option key={dept} value={dept}>{dept}</option>
+                  ))}
+                </select>
               </div>
               <div className="vll-field">
                 <label htmlFor="b-sem">Semester</label>

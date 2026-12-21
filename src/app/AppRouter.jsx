@@ -206,7 +206,7 @@ export default function AppRouter() {
           <Route
             path="/profile"
             element={
-              <RequireAuth>
+              <RequireAuth allowIncompleteProfile>
                 <PortalLayout><ProfilePage /></PortalLayout>
               </RequireAuth>
             }

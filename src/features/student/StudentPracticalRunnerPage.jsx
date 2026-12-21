@@ -181,6 +181,7 @@ export default function StudentPracticalRunnerPage() {
           <div className="vll-grid vll-grid-2" style={{ gap: '0.55rem', fontSize: '0.92rem' }}>
             <div><strong>Company:</strong> {scenario.company}</div>
             <div><strong>HR Manager:</strong> {scenario.hrManager}</div>
+            {scenario.hrEmail && <div><strong>HR Email:</strong> {scenario.hrEmail}</div>}
             <div><strong>Internship Role:</strong> {scenario.role}</div>
             <div><strong>Duration:</strong> {scenario.duration}</div>
             <div><strong>Technical Skill to Highlight:</strong> {scenario.skill}</div>
@@ -203,6 +204,28 @@ export default function StudentPracticalRunnerPage() {
 
       {activeAttempt && (
         <div style={{ marginTop: '1rem' }}>
+          {activities.length > 0 && (() => {
+            const answeredCount = activities.filter((act) => {
+              const val = drafts[act.id];
+              if (!val) return false;
+              if (act.activity_type === 'single_choice') return Boolean(val.selectedOptionId);
+              if (act.activity_type === 'multiple_choice') return Array.isArray(val.selectedOptionIds) && val.selectedOptionIds.length > 0;
+              if (act.activity_type === 'email_draft') return Boolean(val.subject?.trim() || val.body?.trim());
+              return Boolean(val.text?.trim());
+            }).length;
+            const pct = Math.round((answeredCount / activities.length) * 100);
+            return (
+              <div className="vll-card" style={{ padding: '0.85rem 1.1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.88rem', marginBottom: '0.4rem' }}>
+                  <strong>Progress</strong>
+                  <span>{answeredCount} of {activities.length} activities answered ({pct}%)</span>
+                </div>
+                <div style={{ height: '8px', background: 'var(--color-bg-subtle)', borderRadius: '9999px', overflow: 'hidden', border: '1px solid var(--color-border)' }}>
+                  <div style={{ width: `${pct}%`, height: '100%', background: 'var(--color-primary)', transition: 'width 0.2s ease' }} />
+                </div>
+              </div>
+            );
+          })()}
           {activities.map((act) => (
             <ActivityRenderer
               key={act.id}

@@ -86,6 +86,8 @@ describe('Data-Driven Practical Engine & Activity Registry', () => {
     };
     expect(gradeObjectiveActivity(sc, { selectedOptionId: 'b' })).toEqual({ isCorrect: true, autoMarks: 2 });
     expect(gradeObjectiveActivity(sc, { selectedOptionId: 'a' })).toEqual({ isCorrect: false, autoMarks: 0 });
+    expect(gradeObjectiveActivity(sc, {})).toEqual({ isCorrect: false, autoMarks: 0 });
+    expect(gradeObjectiveActivity(sc, { selectedOptionId: 123 })).toEqual({ isCorrect: false, autoMarks: 0 });
 
     const mc = {
       activity_type: 'multiple_choice',

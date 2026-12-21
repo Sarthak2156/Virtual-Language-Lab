@@ -7,8 +7,8 @@ const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).so
 const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
 
 describe('V2 SQL Migrations Static Security Audit', () => {
-  it('contains 21 clean ordered V2 migrations', () => {
-    expect(files.length).toBe(21);
+  it('contains 24 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(24);
   });
 
   it('enables RLS on every public application table and revokes anon access', () => {
@@ -106,5 +106,25 @@ describe('V2 SQL Migrations Static Security Audit', () => {
     expect(allSql).toMatch(/Professional Email Writing/i);
     expect(allSql).toMatch(/create or replace function private\.validate_attempt_response\(\)[\s\S]*?security definer/i);
     expect(allSql).toMatch(/create policy rubric_select_student_published on public\.activity_rubric_scores/i);
+    expect(allSql).toMatch(/Final total \(%\) must equal auto-graded marks \(%\) plus manual marks \(%\)/i);
+    expect(allSql).toMatch(/selected_option_id/i);
+    expect(allSql).toMatch(/Rubric must be a JSON array/i);
+    expect(allSql).toMatch(/Duplicate activity ID \(%\) in rubric/i);
+    expect(allSql).toMatch(/Rubric marks can only be provided for manual activities/i);
+    expect(allSql).toMatch(/Incomplete rubric: expected scores for all % manual activity\/activities/i);
+    expect(allSql).toMatch(/revoke all on function public\.save_evaluation\(uuid, numeric, text, boolean, jsonb\) from public, anon/i);
+    expect(allSql).toMatch(/jsonb_typeof\(v_resp\.response_json -> 'selectedOptionIds'\) = 'array'/i);
+    expect(allSql).toMatch(/Invalid activity_id format in rubric/i);
+    expect(allSql).toMatch(/Invalid numeric marks_awarded value \(%\) in rubric/i);
+    expect(allSql).toMatch(/Only submitted or evaluated attempts can be evaluated/i);
+    expect(allSql).toMatch(/delete from public\.activity_rubric_scores where evaluation_id = v_eval\.id;/i);
+    expect(allSql).toMatch(/set status = 'archived'[\s\S]*?where practical_id = v_practical_id/i);
+    expect(allSql).toMatch(/Correct recipient, salutation, and subject/i);
+    expect(allSql).toMatch(/"noPrefill":true/i);
+    expect(allSql).toMatch(/create or replace function public\.update_own_profile/i);
+    expect(allSql).toMatch(/revoke all on function public\.update_own_profile\(text, text, text, text, text, text, text\) from public, anon;/i);
+    expect(allSql).toMatch(/add column if not exists profile_completed boolean not null default false/i);
+    expect(allSql).toMatch(/email = case when v_existing\.role = 'student' then v_email else email end/i);
+    expect(allSql).toMatch(/Staff login email cannot be modified from Profile/i);
   });
 });

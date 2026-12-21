@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">virtual-language-lab</string>
+    <string name="title_activity_main">virtual-language-lab</string>
+    <string name="package_name">com.vll.language.lab</string>
+    <string name="custom_url_scheme">com.vll.language.lab</string>
+</resources>

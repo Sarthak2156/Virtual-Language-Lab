@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
 import { submitPasswordResetRequest } from '../../lib/api.js';
+import { isProfileComplete } from '../../lib/academics.js';
 import { Alert, Modal } from '../../components/UI.jsx';
 
 function roleHome(role) {
@@ -33,6 +34,8 @@ export default function LoginPage() {
       const profile = await login(identifier, password);
       if (profile.must_change_password) {
         navigate('/change-password', { replace: true });
+      } else if (!isProfileComplete(profile)) {
+        navigate('/profile', { replace: true });
       } else {
         navigate(roleHome(profile.role), { replace: true });
       }

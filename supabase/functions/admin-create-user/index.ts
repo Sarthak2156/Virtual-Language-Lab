@@ -25,9 +25,13 @@ async function provisionSingleAccount(
   actorId: string,
   input: {
     role: string;
+    firstName?: string | null;
+    middleName?: string | null;
+    surname?: string | null;
     fullName: string;
     tempPassword: string;
     department: string | null;
+    branch?: string | null;
     designation: string | null;
     rawEmail: string;
     rawEnrollment: string;
@@ -37,9 +41,13 @@ async function provisionSingleAccount(
 ) {
   const {
     role,
+    firstName = null,
+    middleName = null,
+    surname = null,
     fullName,
     tempPassword,
     department,
+    branch = null,
     designation,
     rawEmail,
     rawEnrollment,
@@ -48,7 +56,11 @@ async function provisionSingleAccount(
   } = input;
 
   if (!ALLOWED_ROLES.has(role)) return { status: 400, error: 'Invalid role. Use admin, teacher, or student.' };
-  if (!fullName) return { status: 400, error: 'Full name is required.' };
+  const cleanFirst = typeof firstName === 'string' ? firstName.trim() || null : null;
+  const cleanMiddle = typeof middleName === 'string' ? middleName.trim() || null : null;
+  const cleanSurname = typeof surname === 'string' ? surname.trim() || null : null;
+  const computedFullName = [cleanFirst, cleanMiddle, cleanSurname].filter(Boolean).join(' ') || fullName;
+  if (!computedFullName) return { status: 400, error: 'Full name is required.' };
 
   if (role === 'student') {
     if (!rawEnrollment || rawEnrollment.includes('@') || !ENROLLMENT_REGEX.test(rawEnrollment)) {
@@ -102,7 +114,7 @@ async function provisionSingleAccount(
     email: authEmail,
     password: tempPassword,
     email_confirm: true,
-    user_metadata: { full_name: fullName },
+    user_metadata: { full_name: computedFullName },
     app_metadata: { provisioned_by_admin: true, role },
   });
 
@@ -124,14 +136,18 @@ async function provisionSingleAccount(
         role,
         enrollment_number: role === 'student' ? rawEnrollment : null,
         email: rawEmail || null,
-        full_name: fullName,
+        first_name: cleanFirst,
+        middle_name: cleanMiddle,
+        surname: cleanSurname,
+        full_name: computedFullName,
         department,
+        branch: typeof branch === 'string' ? branch.trim() || null : null,
         designation: role === 'student' ? null : designation,
         is_active: true,
         must_change_password: true,
         created_by: actorId,
       })
-      .select('id, role, enrollment_number, email, full_name, department, designation, is_active, must_change_password, created_at')
+      .select('id, role, enrollment_number, email, first_name, middle_name, surname, full_name, department, branch, designation, is_active, must_change_password, profile_completed, created_at')
       .single();
 
     if (profErr || !profile) {
@@ -325,11 +341,19 @@ export function createAdminCreateUserHandler(deps: AdminCreateUserDeps) {
       }
 
       // Single user provisioning
+      const firstName = typeof body.firstName === 'string' ? body.firstName.trim() : '';
+      const middleName = typeof body.middleName === 'string' ? body.middleName.trim() : '';
+      const surname = typeof body.surname === 'string' ? body.surname.trim() : '';
+      const legacyFullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
       const outcome = await provisionSingleAccount(adminClient, actorId, {
         role: typeof body.role === 'string' ? body.role.trim().toLowerCase() : '',
-        fullName: typeof body.fullName === 'string' ? body.fullName.trim() : '',
+        firstName: firstName || null,
+        middleName: middleName || null,
+        surname: surname || null,
+        fullName: [firstName, middleName, surname].filter(Boolean).join(' ') || legacyFullName,
         tempPassword: typeof body.tempPassword === 'string' ? body.tempPassword : '',
         department: typeof body.department === 'string' ? body.department.trim() || null : null,
+        branch: typeof body.branch === 'string' ? body.branch.trim() || null : null,
         designation: typeof body.designation === 'string' ? body.designation.trim() || null : null,
         rawEmail: typeof body.email === 'string' ? body.email.trim().toLowerCase() : '',
         rawEnrollment: typeof body.enrollmentNumber === 'string' ? body.enrollmentNumber.trim().toUpperCase() : '',

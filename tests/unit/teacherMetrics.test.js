@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildAssignmentStudentRoster,
   computeBatchAssignmentsSummary,
+  computeEvaluationBreakdown,
   computeTeacherBatchSummaries,
   computeTeacherOverviewStats,
   filterAssignmentRoster,
@@ -89,5 +90,54 @@ describe('Teacher Dashboard & Assignment Metrics', () => {
     expect(filterAssignmentRoster(roster, 'evaluated')).toHaveLength(1);
     expect(filterAssignmentRoster(roster, 'resubmission')).toHaveLength(1);
     expect(filterAssignmentRoster(roster, 'all', 'CO24002')).toHaveLength(1);
+  });
+
+  it('computes auto-graded, manual email, and final total score breakdown accurately', () => {
+    const acts = [
+      { id: 'q1', grading_mode: 'auto', max_marks: 1 },
+      { id: 'q2', grading_mode: 'auto', max_marks: 1 },
+      { id: 'q6', grading_mode: 'auto', max_marks: 2 },
+      { id: 'q7', grading_mode: 'auto', max_marks: 4 },
+      { id: 'q8', grading_mode: 'manual', max_marks: 12 },
+    ];
+    const resps = [
+      { activity_id: 'q1', auto_marks: 1 },
+      { activity_id: 'q2', auto_marks: 0 },
+      { activity_id: 'q6', auto_marks: 2 },
+      { activity_id: 'q7', auto_marks: 2 },
+    ];
+
+    expect(
+      computeEvaluationBreakdown({
+        activities: acts,
+        responses: resps,
+        rubric: { q8: { marks_awarded: 10 } },
+        attemptAutoScore: 5,
+      }),
+    ).toEqual({
+      autoEarned: 5,
+      autoMax: 8,
+      manualAwarded: 10,
+      manualMax: 12,
+      finalTotal: 15,
+      totalMax: 20,
+    });
+
+    // Missing responses yield 0/8 auto, and response auto_marks override stale attemptAutoScore
+    expect(
+      computeEvaluationBreakdown({
+        activities: acts,
+        responses: [{ activity_id: 'q1', auto_marks: 0 }],
+        rubric: { q8: { marks_awarded: 12 } },
+        attemptAutoScore: 8,
+      }),
+    ).toEqual({
+      autoEarned: 0,
+      autoMax: 8,
+      manualAwarded: 12,
+      manualMax: 12,
+      finalTotal: 12,
+      totalMax: 20,
+    });
   });
 });

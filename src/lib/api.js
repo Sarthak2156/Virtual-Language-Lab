@@ -54,7 +54,7 @@ export async function fetchOwnProfile(userId) {
   const { data, error } = await client
     .from('profiles')
     .select(
-      'id, role, enrollment_number, email, full_name, department, designation, is_active, must_change_password, password_changed_at, created_at',
+      'id, role, enrollment_number, email, first_name, middle_name, surname, full_name, department, branch, designation, is_active, must_change_password, profile_completed, password_changed_at, created_at',
     )
     .eq('id', userId)
     .maybeSingle();
@@ -116,11 +116,10 @@ export async function loginWithIdentifier(identifier, password) {
   return { user: sessionData.user, session: sessionData.session, profile };
 }
 
-export async function completePasswordChange(newPassword) {
+export async function completePasswordChange(newPassword, currentPassword = '') {
   const client = ensureClient();
-  const { data, error } = await invokeAuthenticatedFunction(client, 'complete-password-change', {
-    newPassword,
-  });
+  const body = currentPassword ? { newPassword, currentPassword } : { newPassword };
+  const { data, error } = await invokeAuthenticatedFunction(client, 'complete-password-change', body);
   if (error) {
     throw new Error(await extractEdgeFunctionError(error, 'complete-password-change'));
   }
@@ -142,6 +141,29 @@ export async function submitPasswordResetRequest(identifier) {
 export async function signOutUser() {
   if (!isSupabaseConfigured || !supabase) return;
   await supabase.auth.signOut();
+}
+
+export async function updateOwnProfile({
+  firstName,
+  middleName = '',
+  surname,
+  email = '',
+  department,
+  branch,
+  designation = '',
+}) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('update_own_profile', {
+    p_first_name: String(firstName ?? '').trim(),
+    p_middle_name: String(middleName ?? '').trim() || null,
+    p_surname: String(surname ?? '').trim(),
+    p_email: normalizeEmail(email) || null,
+    p_department: String(department ?? '').trim() || null,
+    p_branch: String(branch ?? '').trim() || null,
+    p_designation: String(designation ?? '').trim() || null,
+  });
+  if (error) throw new Error(error.message || 'Unable to update profile.');
+  return data;
 }
 
 export async function updateOwnStudentProfile({ fullName, email = '', department = '' }) {
@@ -259,7 +281,7 @@ export async function adminFetchUsers() {
   const [profilesRes, membershipsRes, batchesRes, resetsRes] = await Promise.all([
     client
       .from('profiles')
-      .select('id, role, enrollment_number, email, full_name, department, designation, is_active, must_change_password, created_at')
+      .select('id, role, enrollment_number, email, first_name, middle_name, surname, full_name, department, branch, designation, is_active, must_change_password, profile_completed, created_at')
       .order('created_at', { ascending: false }),
     client
       .from('student_batch_memberships')
@@ -954,15 +976,18 @@ export async function teacherFetchAttemptReview(attemptId) {
   }
 
   let rubricCriteria = [];
+  const answerKeysByActivity = {};
   const keyRes = await client
     .from('practical_activities')
     .select('id, answer_key_json')
     .eq('practical_version_id', attempt.practical_version_id);
   if (!keyRes.error) {
     for (const row of keyRes.data ?? []) {
+      if (row.answer_key_json) {
+        answerKeysByActivity[row.id] = row.answer_key_json;
+      }
       if (Array.isArray(row.answer_key_json?.rubric)) {
         rubricCriteria = row.answer_key_json.rubric;
-        break;
       }
     }
   }
@@ -977,6 +1002,7 @@ export async function teacherFetchAttemptReview(attemptId) {
     attemptHistory: history.data ?? [],
     scenario,
     rubricCriteria,
+    answerKeysByActivity,
   };
 }
 

@@ -499,4 +499,72 @@ describe('V2 Edge Function Security Tests', () => {
     });
     expect(deleteUser).toHaveBeenCalledWith('stu-test');
   });
+
+  it('complete-password-change requires and verifies currentPassword for voluntary password updates', async () => {
+    const updateUserById = vi.fn().mockResolvedValue({ error: null });
+    const signInWithPassword = vi.fn(async ({ password }) =>
+      password === 'Current@123'
+        ? { data: { user: { id: 'u-1' } }, error: null }
+        : { data: null, error: { message: 'Invalid login credentials' } },
+    );
+
+    const handler = createCompletePasswordChangeHandler({
+      allowedOrigin: ORIGIN,
+      isConfigured: () => true,
+      createCallerClient: () => ({
+        auth: {
+          getUser: async () => ({ data: { user: { id: 'u-1', email: 'teacher@gpcs.edu' } }, error: null }),
+          signInWithPassword,
+        },
+      }),
+      createAdminClient: () => ({
+        auth: { admin: { updateUserById } },
+        from: (table) => {
+          if (table === 'audit_logs') return { insert: async () => ({ error: null }) };
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    id: 'u-1',
+                    role: 'teacher',
+                    email: 'teacher@gpcs.edu',
+                    is_active: true,
+                    must_change_password: false,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+            update: () => ({
+              eq: () => ({
+                select: () => ({
+                  single: async () => ({
+                    data: { id: 'u-1', role: 'teacher', must_change_password: false, profile_completed: true },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        },
+      }),
+    });
+
+    const missingCurrent = await handler(postJson({ newPassword: 'NewStrong@456' }, { Authorization: 'Bearer jwt' }));
+    expect(missingCurrent.status).toBe(400);
+    expect(updateUserById).not.toHaveBeenCalled();
+
+    const wrongCurrent = await handler(
+      postJson({ currentPassword: 'Wrong@123', newPassword: 'NewStrong@456' }, { Authorization: 'Bearer jwt' }),
+    );
+    expect(wrongCurrent.status).toBe(401);
+    expect(updateUserById).not.toHaveBeenCalled();
+
+    const validRes = await handler(
+      postJson({ currentPassword: 'Current@123', newPassword: 'NewStrong@456' }, { Authorization: 'Bearer jwt' }),
+    );
+    expect(validRes.status).toBe(200);
+    expect(updateUserById).toHaveBeenCalledWith('u-1', { password: 'NewStrong@456' });
+  });
 });

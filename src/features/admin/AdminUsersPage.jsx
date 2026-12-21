@@ -10,6 +10,7 @@ import {
   adminTransferStudentBatch,
   adminUpdateProfileStatus,
 } from '../../lib/api.js';
+import { BRANCHES, composeFullName, DEPARTMENTS } from '../../lib/academics.js';
 import { buildCredentialsCsv, parseBulkStudentText } from '../../lib/bulkStudentParser.js';
 import { formatDateTime, generateTempPassword, validateStrongPassword } from '../../lib/validation.js';
 import { Alert, Badge, EmptyState, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
@@ -33,10 +34,13 @@ export default function AdminUsersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({
     role: 'student',
-    fullName: '',
+    firstName: '',
+    middleName: '',
+    surname: '',
     enrollmentNumber: '',
     email: '',
     department: '',
+    branch: '',
     designation: '',
     batchId: '',
     tempPassword: '',
@@ -90,10 +94,23 @@ export default function AdminUsersPage() {
     }
     setSaving(true);
     try {
-      await adminCreateUser(form);
-      setSuccess(`Created ${form.role} account for ${form.fullName}. User must change password on first login.`);
+      const fullName = composeFullName(form);
+      await adminCreateUser({ ...form, fullName });
+      setSuccess(`Created ${form.role} account for ${fullName}. User must change password on first login.`);
       setCreateOpen(false);
-      setForm({ role: 'student', fullName: '', enrollmentNumber: '', email: '', department: '', designation: '', batchId: '', tempPassword: '' });
+      setForm({
+        role: 'student',
+        firstName: '',
+        middleName: '',
+        surname: '',
+        enrollmentNumber: '',
+        email: '',
+        department: '',
+        branch: '',
+        designation: '',
+        batchId: '',
+        tempPassword: '',
+      });
       await load();
     } catch (err) {
       setError(err.message);
@@ -793,9 +810,19 @@ export default function AdminUsersPage() {
               <option value="admin">Admin</option>
             </select>
           </div>
-          <div className="vll-field">
-            <label htmlFor="cu-name">Full Name</label>
-            <input id="cu-name" className="vll-input" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
+          <div className="vll-form-grid">
+            <div className="vll-field">
+              <label htmlFor="cu-first-name">First Name</label>
+              <input id="cu-first-name" className="vll-input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
+            </div>
+            <div className="vll-field">
+              <label htmlFor="cu-middle-name">Middle Name (Optional)</label>
+              <input id="cu-middle-name" className="vll-input" value={form.middleName} onChange={(e) => setForm({ ...form, middleName: e.target.value })} />
+            </div>
+            <div className="vll-field">
+              <label htmlFor="cu-surname">Surname</label>
+              <input id="cu-surname" className="vll-input" value={form.surname} onChange={(e) => setForm({ ...form, surname: e.target.value })} required />
+            </div>
           </div>
           {form.role === 'student' && (
             <>
@@ -818,9 +845,25 @@ export default function AdminUsersPage() {
             <label htmlFor="cu-email">Email {form.role === 'student' ? '(Optional)' : '(Required)'}</label>
             <input id="cu-email" type="email" className="vll-input" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required={form.role !== 'student'} />
           </div>
-          <div className="vll-field">
-            <label htmlFor="cu-dept">Department</label>
-            <input id="cu-dept" className="vll-input" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
+          <div className="vll-form-grid">
+            <div className="vll-field">
+              <label htmlFor="cu-dept">Department</label>
+              <select id="cu-dept" className="vll-select" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} required>
+                <option value="">Select department…</option>
+                {DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>{dept}</option>
+                ))}
+              </select>
+            </div>
+            <div className="vll-field">
+              <label htmlFor="cu-branch">Branch</label>
+              <select id="cu-branch" className="vll-select" value={form.branch} onChange={(e) => setForm({ ...form, branch: e.target.value })} required>
+                <option value="">Select branch…</option>
+                {BRANCHES.map((br) => (
+                  <option key={br} value={br}>{br}</option>
+                ))}
+              </select>
+            </div>
           </div>
           {form.role !== 'student' && (
             <div className="vll-field">

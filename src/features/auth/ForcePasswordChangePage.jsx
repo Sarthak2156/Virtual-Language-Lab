@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext.jsx';
+import { isProfileComplete } from '../../lib/academics.js';
 import { validateStrongPassword } from '../../lib/validation.js';
 import { Alert } from '../../components/UI.jsx';
 
@@ -39,7 +40,11 @@ export default function ForcePasswordChangePage() {
     setSubmitting(true);
     try {
       const updated = await finishPasswordChange(newPassword);
-      navigate(roleHome(updated.role), { replace: true });
+      if (!isProfileComplete(updated)) {
+        navigate('/profile', { replace: true });
+      } else {
+        navigate(roleHome(updated.role), { replace: true });
+      }
     } catch (err) {
       setError(err.message || 'Could not update password.');
     } finally {

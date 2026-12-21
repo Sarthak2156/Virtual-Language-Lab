@@ -11,8 +11,9 @@ export default function ActivityReviewRenderer({ activity, responseRow }) {
     if (!responseRow) return <span className="vll-hint">No response submitted.</span>;
 
     if (activity.activity_type === 'single_choice') {
-      const match = (config.options ?? []).find((o) => o.id === response.selectedOptionId);
-      return <div>{match ? match.text : response.selectedOptionId || '—'}</div>;
+      const sel = String(response.selectedOptionId ?? response.selected_option_id ?? '').trim().toLowerCase();
+      const match = (config.options ?? []).find((o) => String(o.id ?? '').trim().toLowerCase() === sel);
+      return <div>{match ? match.text : sel || '—'}</div>;
     }
 
     if (activity.activity_type === 'multiple_choice') {

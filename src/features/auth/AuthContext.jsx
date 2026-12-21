@@ -5,6 +5,7 @@ import {
   fetchOwnProfile,
   loginWithIdentifier,
   signOutUser,
+  updateOwnProfile,
   updateOwnStudentProfile,
 } from '../../lib/api.js';
 
@@ -73,8 +74,14 @@ export function AuthProvider({ children }) {
     return result.profile;
   }
 
-  async function finishPasswordChange(newPassword) {
-    const updated = await completePasswordChange(newPassword);
+  async function finishPasswordChange(newPassword, currentPassword = '') {
+    const updated = await completePasswordChange(newPassword, currentPassword);
+    setProfile(updated);
+    return updated;
+  }
+
+  async function saveProfile(details) {
+    const updated = await updateOwnProfile(details);
     setProfile(updated);
     return updated;
   }
@@ -102,6 +109,7 @@ export function AuthProvider({ children }) {
         isConfigured: isSupabaseConfigured,
         login,
         finishPasswordChange,
+        saveProfile,
         saveStudentProfile,
         logout,
       }}

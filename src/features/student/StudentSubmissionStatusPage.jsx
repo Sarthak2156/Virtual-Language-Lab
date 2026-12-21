@@ -119,14 +119,44 @@ export default function StudentSubmissionStatusPage() {
         </div>
       </div>
 
-      {isEvaluated && evaluation && (
-        <div className="vll-card">
-          <h2 className="vll-section-title" style={{ marginTop: 0 }}>
-            Marks &amp; Teacher Feedback
-          </h2>
-          <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-success-text)', marginBottom: '0.6rem' }}>
-            Score: {evaluation.total_marks} / {evaluation.max_marks}
-          </div>
+      {isEvaluated && evaluation && (() => {
+        const autoMax = activities
+          .filter((a) => a.grading_mode === 'auto')
+          .reduce((acc, a) => acc + (Number(a.max_marks) || 0), 0);
+        const manualMax = activities
+          .filter((a) => a.grading_mode === 'manual')
+          .reduce((acc, a) => acc + (Number(a.max_marks) || 0), 0);
+        const manualAwarded = rubricScores.length > 0
+          ? rubricScores.reduce((acc, r) => acc + (Number(r.marks_awarded) || 0), 0)
+          : Math.max(0, Number(evaluation.total_marks) - Number(activeAttempt.auto_score ?? 0));
+        const autoEarned = activeAttempt.auto_score != null
+          ? Number(activeAttempt.auto_score)
+          : Math.max(0, Number(evaluation.total_marks) - manualAwarded);
+
+        return (
+          <div className="vll-card">
+            <h2 className="vll-section-title" style={{ marginTop: 0 }}>
+              Marks &amp; Teacher Feedback
+            </h2>
+            {autoMax > 0 && manualMax > 0 && (
+              <div className="vll-grid vll-grid-3" style={{ gap: '0.6rem', marginBottom: '0.85rem' }}>
+                <div style={{ padding: '0.65rem 0.8rem', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg-subtle)' }}>
+                  <div className="vll-hint">Auto Marks</div>
+                  <strong style={{ fontSize: '1.05rem', color: 'var(--color-navy)' }}>{autoEarned} / {autoMax}</strong>
+                </div>
+                <div style={{ padding: '0.65rem 0.8rem', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg-subtle)' }}>
+                  <div className="vll-hint">Email Marks</div>
+                  <strong style={{ fontSize: '1.05rem', color: 'var(--color-navy)' }}>{manualAwarded} / {manualMax}</strong>
+                </div>
+                <div style={{ padding: '0.65rem 0.8rem', border: '1px solid var(--color-success-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-success-bg)' }}>
+                  <div className="vll-hint">Final Marks</div>
+                  <strong style={{ fontSize: '1.05rem', color: 'var(--color-success-text)' }}>{evaluation.total_marks} / {evaluation.max_marks}</strong>
+                </div>
+              </div>
+            )}
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-success-text)', marginBottom: '0.6rem' }}>
+              Score: {evaluation.total_marks} / {evaluation.max_marks}
+            </div>
           {evaluation.feedback ? (
             <div style={{ background: 'var(--color-bg-subtle)', padding: '0.85rem', borderRadius: 'var(--radius-sm)', whiteSpace: 'pre-wrap' }}>
               <strong>Teacher Feedback:</strong>
@@ -170,8 +200,9 @@ export default function StudentSubmissionStatusPage() {
               </div>
             </div>
           )}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       <div style={{ marginTop: '1rem' }}>
         <Link to="/student" className="vll-btn vll-btn-primary">

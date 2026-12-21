@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext.jsx';
+import { isProfileComplete } from '../lib/academics.js';
 
 const NAV_BY_ROLE = {
   admin: [
@@ -40,8 +41,19 @@ export default function PortalLayout({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [flashToast, setFlashToast] = useState('');
 
-  const navItems = NAV_BY_ROLE[profile?.role] ?? [];
+  useEffect(() => {
+    if (location.state?.toast) {
+      setFlashToast(location.state.toast);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.pathname, location.state, navigate]);
+
+  const profileReady = isProfileComplete(profile);
+  const navItems = profileReady
+    ? (NAV_BY_ROLE[profile?.role] ?? [])
+    : [{ to: '/profile', label: 'Complete Profile' }];
   const currentItem = navItems.find((item) =>
     item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
   );
@@ -160,7 +172,37 @@ export default function PortalLayout({ children }) {
           </div>
         </nav>
 
-        <main className="vll-main">{children}</main>
+        <main className="vll-main">
+          {flashToast && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                background: '#ecfdf5',
+                border: '1px solid #16a34a',
+                color: '#166534',
+                padding: '0.85rem 1rem',
+                borderRadius: 'var(--radius-sm)',
+                marginBottom: '1rem',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.75rem',
+                fontWeight: 600,
+              }}
+            >
+              <span>{flashToast}</span>
+              <button
+                type="button"
+                className="vll-btn vll-btn-secondary vll-btn-sm"
+                onClick={() => setFlashToast('')}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

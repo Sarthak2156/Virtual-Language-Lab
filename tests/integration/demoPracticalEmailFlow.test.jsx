@@ -14,12 +14,13 @@ vi.mock('../../src/lib/api.js', async () => {
     studentSaveResponse: vi.fn(),
     studentSubmitAttempt: vi.fn(),
     teacherFetchAttemptReview: vi.fn(),
+    teacherSaveEvaluation: vi.fn(),
   };
 });
 
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 const scenarioFixture = {
@@ -39,8 +40,13 @@ const activitiesFixture = [
     sort_order: 1,
     activity_type: 'single_choice',
     grading_mode: 'auto',
-    prompt: 'Activity A — Q1. Which subject line is most appropriate?',
-    config_json: { options: [{ id: 'c', text: 'C. Application for Software Development Internship' }] },
+    prompt: 'Q1. What is the primary purpose of a professional email when applying for an internship?',
+    config_json: {
+      options: [
+        { id: 'a', text: 'A. To communicate casually with friends.' },
+        { id: 'b', text: 'B. To formally introduce yourself and communicate your application clearly.' },
+      ],
+    },
     max_marks: 1,
   },
   {
@@ -48,8 +54,8 @@ const activitiesFixture = [
     sort_order: 8,
     activity_type: 'email_draft',
     grading_mode: 'manual',
-    prompt: 'Activity C — Q8. Write a professional email.',
-    config_json: { fields: ['to', 'subject', 'body', 'signature'], suggestedWords: '120-180' },
+    prompt: 'Q8. Write a complete formal internship application email.',
+    config_json: { fields: ['to', 'subject', 'body', 'signature'], suggestedWords: '120-180', noPrefill: true },
     max_marks: 12,
   },
 ];
@@ -102,15 +108,19 @@ describe('Demo Practical 1: Professional Email Writing', () => {
     );
 
     await screen.findByText(/Your Assigned Scenario/i);
+    expect(screen.getByText(/0 of 2 activities answered/i)).toBeInTheDocument();
     expect(screen.getByText(/ByteCraft Technologies/i)).toBeInTheDocument();
     expect(screen.getAllByText(/Ms\. Neha Sharma/i).length).toBeGreaterThan(0);
-    expect(screen.getByDisplayValue('neha.sharma@bytecraft.demo.vll')).toBeInTheDocument();
+    // No prefilled To field when noPrefill: true
+    expect(screen.getByLabelText(/^To$/i)).toHaveValue('');
     expect(screen.getByLabelText(/^Signature$/i)).toBeInTheDocument();
     expect(screen.getByText(/This practical allows only one final submission/i)).toBeInTheDocument();
 
-    // Paste deterrent on Email Body
+    // Paste & drop deterrents on Email Body
     const emailBody = screen.getByLabelText(/^Email Body$/i);
     fireEvent.paste(emailBody);
+    expect(screen.getByText(/Pasting content is disabled for this activity/i)).toBeInTheDocument();
+    fireEvent.keyDown(emailBody, { key: 'v', ctrlKey: true });
     expect(screen.getByText(/Pasting content is disabled for this activity/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Submit Practical/i }));
@@ -167,18 +177,22 @@ describe('Demo Practical 1: Professional Email Writing', () => {
     expect(screen.getByText(/Score: 17 \/ 20/i)).toBeInTheDocument();
     expect(screen.getByText(/Well-structured internship email/i)).toBeInTheDocument();
     expect(screen.getByText(/Prof\. Sharma/i)).toBeInTheDocument();
-    expect(screen.getByText(/10 \/ 12/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/10 \/ 12/i).length).toBeGreaterThan(0);
   });
 
-  it('shows assigned scenario and 20-mark rubric to teacher and hides resubmission button for single-attempt practical', async () => {
-    api.teacherFetchAttemptReview.mockResolvedValue({
+  it('shows assigned scenario, 20-mark rubric, auto/manual/final score breakdown, draft save, and publish for teacher', async () => {
+    const teacherActivities = [
+      { ...activitiesFixture[0], max_marks: 8 },
+      activitiesFixture[1],
+    ];
+    const teacherReviewBase = {
       attempt: {
         id: 'att-1',
         practical_assignment_id: 'pa-1',
         student_id: 'stu-1',
         attempt_number: 1,
         status: 'submitted',
-        auto_score: 7,
+        auto_score: 5,
         profiles: { full_name: 'Aarav Patil', enrollment_number: '246009' },
         practical_assignments: {
           batches: { name: 'S1' },
@@ -191,8 +205,9 @@ describe('Demo Practical 1: Professional Email Writing', () => {
           config_json: { maxAttempts: 1, hasScenario: true },
         },
       },
-      activities: activitiesFixture,
+      activities: teacherActivities,
       responses: [
+        { activity_id: 'act-1', response_json: { selectedOptionId: 'c' }, is_correct: true, auto_marks: 5 },
         {
           activity_id: 'act-8',
           response_json: {
@@ -209,10 +224,25 @@ describe('Demo Practical 1: Professional Email Writing', () => {
       attemptHistory: [],
       scenario: scenarioFixture,
       rubricCriteria: [
-        { id: 'r1', label: 'Subject line and email format', maxMarks: 2 },
-        { id: 'r2', label: 'Professional greeting and tone', maxMarks: 2 },
+        { id: 'c1', label: 'Correct recipient, salutation, and subject', maxMarks: 2 },
+        { id: 'c2', label: 'Clear purpose and internship role', maxMarks: 2 },
+        { id: 'c3', label: 'Relevant skills and project details', maxMarks: 2 },
+        { id: 'c4', label: 'Correct company and scenario details', maxMarks: 2 },
+        { id: 'c5', label: 'Professional tone, grammar, and organization', maxMarks: 2 },
+        { id: 'c6', label: 'Proper closing, signature, and resume attachment mention', maxMarks: 2 },
       ],
-    });
+      answerKeysByActivity: {
+        'act-1': { correctOptionId: 'b' },
+      },
+    };
+    api.teacherFetchAttemptReview
+      .mockResolvedValueOnce(teacherReviewBase)
+      .mockResolvedValue({
+        ...teacherReviewBase,
+        evaluation: { id: 'ev-1', total_marks: 15, max_marks: 20, feedback: 'Good structure.', is_published: false },
+        rubricScores: [{ activity_id: 'act-8', marks_awarded: 10, remarks: '' }],
+      });
+    api.teacherSaveEvaluation.mockResolvedValue({ id: 'ev-1' });
 
     render(
       <MemoryRouter initialEntries={['/teacher/attempts/att-1']}>
@@ -223,8 +253,60 @@ describe('Demo Practical 1: Professional Email Writing', () => {
     );
 
     await screen.findByText(/Student's Assigned Scenario/i);
-    expect(screen.getByText(/Evaluation Rubric Criteria \(20 Marks Total\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Subject line and email format/i)).toBeInTheDocument();
+    expect(screen.getByText(/Email Writing Rubric \(12 Marks Total\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Correct recipient, salutation, and subject/i)).toBeInTheDocument();
+    expect(screen.getByText(/Expected Answer:/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Enable Resubmission/i })).not.toBeInTheDocument();
+
+    // Verify Auto (5/8), Email (0/12), Final (5/20) breakdown
+    expect(screen.getAllByText('5 / 8').length).toBeGreaterThan(0);
+    expect(screen.getByText('0 / 12')).toBeInTheDocument();
+    expect(screen.getByText('5 / 20')).toBeInTheDocument();
+
+    // Score via 6-criterion rubric (5 criteria * 2 = 10/12)
+    fireEvent.change(screen.getByLabelText(/Correct recipient, salutation, and subject/i), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/Clear purpose and internship role/i), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/Relevant skills and project details/i), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/Correct company and scenario details/i), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/Professional tone, grammar, and organization/i), { target: { value: '2' } });
+    expect(screen.getByText('10 / 12')).toBeInTheDocument();
+    expect(screen.getByText('15 / 20')).toBeInTheDocument();
+
+    // Out-of-range manual email marks (> 12) rejected before calling RPC
+    fireEvent.change(screen.getByLabelText(/Email Writing Marks/i), { target: { value: '15' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Draft/i }));
+    await screen.findByText(/marks must be between 0 and 12/i);
+    expect(api.teacherSaveEvaluation).not.toHaveBeenCalled();
+
+    // Enter 10/12 for Email Writing -> Final total updates to 15/20
+    fireEvent.change(screen.getByLabelText(/Email Writing Marks/i), { target: { value: '10' } });
+    expect(screen.getByText('10 / 12')).toBeInTheDocument();
+    expect(screen.getByText('15 / 20')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Teacher Feedback/i), { target: { value: 'Good structure.' } });
+
+    // Save Draft
+    fireEvent.click(screen.getByRole('button', { name: /Save Draft/i }));
+    await waitFor(() =>
+      expect(api.teacherSaveEvaluation).toHaveBeenCalledWith({
+        attemptId: 'att-1',
+        totalMarks: 15,
+        feedback: 'Good structure.',
+        publish: false,
+        rubric: [{ activity_id: 'act-8', marks_awarded: 10, remarks: '' }],
+      }),
+    );
+
+    // Publish
+    fireEvent.click(screen.getByRole('button', { name: /Publish Marks & Feedback/i }));
+    await waitFor(() =>
+      expect(api.teacherSaveEvaluation).toHaveBeenCalledWith({
+        attemptId: 'att-1',
+        totalMarks: 15,
+        feedback: 'Good structure.',
+        publish: true,
+        rubric: [{ activity_id: 'act-8', marks_awarded: 10, remarks: '' }],
+      }),
+    );
   });
 });

@@ -28,7 +28,7 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
   function update(patch) {
     if (disabled) return;
     const base =
-      activity.activity_type === 'email_draft' && !response.to && scenario?.hrEmail
+      activity.activity_type === 'email_draft' && !config.noPrefill && !response.to && scenario?.hrEmail
         ? { ...response, to: scenario.hrEmail }
         : response;
     onChange?.({ ...base, ...patch });
@@ -55,31 +55,36 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
 
       {activity.activity_type === 'single_choice' && (
         <div className="vll-grid" style={{ gap: '0.45rem' }}>
-          {(config.options ?? []).map((opt) => (
-            <label
-              key={opt.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.6rem',
-                padding: '0.55rem 0.75rem',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-sm)',
-                cursor: disabled ? 'default' : 'pointer',
-                background: response.selectedOptionId === opt.id ? 'var(--color-primary-soft)' : '#fff',
-              }}
-            >
-              <input
-                type="radio"
-                name={`act-${activity.id}`}
-                value={opt.id}
-                checked={response.selectedOptionId === opt.id}
-                disabled={disabled}
-                onChange={() => update({ selectedOptionId: opt.id })}
-              />
-              <span>{opt.text}</span>
-            </label>
-          ))}
+          {(config.options ?? []).map((opt) => {
+            const normOptId = String(opt.id ?? '').trim().toLowerCase();
+            const normSelId = String(response.selectedOptionId ?? response.selected_option_id ?? '').trim().toLowerCase();
+            const isChecked = Boolean(normOptId) && normSelId === normOptId;
+            return (
+              <label
+                key={opt.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.6rem',
+                  padding: '0.55rem 0.75rem',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 'var(--radius-sm)',
+                  cursor: disabled ? 'default' : 'pointer',
+                  background: isChecked ? 'var(--color-primary-soft)' : '#fff',
+                }}
+              >
+                <input
+                  type="radio"
+                  name={`act-${activity.id}`}
+                  value={opt.id}
+                  checked={isChecked}
+                  disabled={disabled}
+                  onChange={() => update({ selectedOptionId: normOptId || opt.id })}
+                />
+                <span>{opt.text}</span>
+              </label>
+            );
+          })}
         </div>
       )}
 
@@ -171,12 +176,12 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
             <input
               id={`email-to-${activity.id}`}
               className="vll-input"
-              value={response.to ? response.to : (scenario?.hrEmail ?? '')}
+              value={response.to ? response.to : (!config.noPrefill ? (scenario?.hrEmail ?? '') : '')}
               disabled={disabled}
-              placeholder="hr@company.demo.vll"
+              placeholder={config.noPrefill ? 'Enter the HR manager email from your scenario' : 'hr@company.demo.vll'}
               onChange={(e) => update({ to: e.target.value })}
             />
-            {scenario?.hrManager && (
+            {!config.noPrefill && scenario?.hrManager && (
               <span className="vll-hint">Simulated HR recipient: {scenario.hrManager}</span>
             )}
           </div>
