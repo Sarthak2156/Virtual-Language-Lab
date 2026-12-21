@@ -126,12 +126,8 @@ export default function StudentSubmissionStatusPage() {
         const manualMax = activities
           .filter((a) => a.grading_mode === 'manual')
           .reduce((acc, a) => acc + (Number(a.max_marks) || 0), 0);
-        const manualAwarded = rubricScores.length > 0
-          ? rubricScores.reduce((acc, r) => acc + (Number(r.marks_awarded) || 0), 0)
-          : Math.max(0, Number(evaluation.total_marks) - Number(activeAttempt.auto_score ?? 0));
-        const autoEarned = activeAttempt.auto_score != null
-          ? Number(activeAttempt.auto_score)
-          : Math.max(0, Number(evaluation.total_marks) - manualAwarded);
+        const manualAwarded = rubricScores.reduce((acc, r) => acc + (Number(r.marks_awarded) || 0), 0);
+        const autoEarned = Number(activeAttempt.auto_score ?? 0);
 
         return (
           <div className="vll-card">
@@ -145,7 +141,7 @@ export default function StudentSubmissionStatusPage() {
                   <strong style={{ fontSize: '1.05rem', color: 'var(--color-navy)' }}>{autoEarned} / {autoMax}</strong>
                 </div>
                 <div style={{ padding: '0.65rem 0.8rem', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-bg-subtle)' }}>
-                  <div className="vll-hint">Email Marks</div>
+                  <div className="vll-hint">Manual Marks</div>
                   <strong style={{ fontSize: '1.05rem', color: 'var(--color-navy)' }}>{manualAwarded} / {manualMax}</strong>
                 </div>
                 <div style={{ padding: '0.65rem 0.8rem', border: '1px solid var(--color-success-border)', borderRadius: 'var(--radius-sm)', background: 'var(--color-success-bg)' }}>

@@ -19,7 +19,10 @@ export default function ActivityReviewRenderer({ activity, responseRow }) {
     if (activity.activity_type === 'multiple_choice') {
       const ids = Array.isArray(response.selectedOptionIds) ? response.selectedOptionIds : [];
       if (ids.length === 0) return <span className="vll-hint">None selected.</span>;
-      const labels = ids.map((id) => (config.options ?? []).find((o) => o.id === id)?.text ?? id);
+      const labels = ids.map((id) => {
+        const norm = String(id ?? '').trim().toLowerCase();
+        return (config.options ?? []).find((o) => String(o.id ?? '').trim().toLowerCase() === norm)?.text ?? id;
+      });
       return <div>{labels.join(', ')}</div>;
     }
 

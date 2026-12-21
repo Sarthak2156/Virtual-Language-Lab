@@ -11,6 +11,7 @@ import AdminDashboardPage from '../features/admin/AdminDashboardPage.jsx';
 import AdminUsersPage from '../features/admin/AdminUsersPage.jsx';
 import AdminAcademicsPage from '../features/admin/AdminAcademicsPage.jsx';
 import AdminPracticalManagementPage from '../features/admin/AdminPracticalManagementPage.jsx';
+import AdminPracticalBuilderPage from '../features/admin/AdminPracticalBuilderPage.jsx';
 import AdminProgressPage from '../features/admin/AdminProgressPage.jsx';
 import AdminProgressDetailPage from '../features/admin/AdminProgressDetailPage.jsx';
 import AdminAuditPage from '../features/admin/AdminAuditPage.jsx';
@@ -74,6 +75,22 @@ export default function AppRouter() {
             element={
               <RequireRole roles={['admin']}>
                 <PortalLayout><AdminPracticalManagementPage /></PortalLayout>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/builder"
+            element={
+              <RequireRole roles={['admin']}>
+                <PortalLayout><AdminPracticalBuilderPage /></PortalLayout>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/admin/builder/:practicalId"
+            element={
+              <RequireRole roles={['admin']}>
+                <PortalLayout><AdminPracticalBuilderPage /></PortalLayout>
               </RequireRole>
             }
           />

@@ -1,47 +1,29 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { getActivityType } from './activityRegistry.js';
 import { Badge } from '../../components/UI.jsx';
 
-export default function ActivityRenderer({ activity, value, onChange, disabled = false, scenario = null }) {
+export default function ActivityRenderer({ activity, value, onChange, disabled = false }) {
   const def = getActivityType(activity.activity_type);
   const config = activity.config_json ?? {};
   const response = value ?? def?.createEmptyResponse?.() ?? {};
-  const [pasteNotice, setPasteNotice] = useState('');
-
-  function blockPaste(e) {
-    if (disabled) return;
-    e.preventDefault();
-    setPasteNotice('Please write your email yourself. Pasting content is disabled for this activity.');
-  }
-
-  function handleBodyKeyDown(e) {
-    if (disabled) return;
-    const isPasteShortcut =
-      ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') ||
-      (e.shiftKey && e.key === 'Insert');
-    if (isPasteShortcut) {
-      e.preventDefault();
-      setPasteNotice('Please write your email yourself. Pasting content is disabled for this activity.');
-    }
-  }
+  const isRequired = activity.is_required !== false;
 
   function update(patch) {
     if (disabled) return;
-    const base =
-      activity.activity_type === 'email_draft' && !config.noPrefill && !response.to && scenario?.hrEmail
-        ? { ...response, to: scenario.hrEmail }
-        : response;
-    onChange?.({ ...base, ...patch });
+    onChange?.({ ...response, ...patch });
   }
 
   return (
     <div className="vll-card" data-activity-id={activity.id}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
         <div className="vll-actions" style={{ alignItems: 'center' }}>
-          <Badge variant="info">Activity {activity.sort_order}</Badge>
+          <Badge variant="info">Question {activity.sort_order}</Badge>
           <Badge variant="neutral">{def?.label ?? activity.activity_type}</Badge>
           <Badge variant={activity.grading_mode === 'auto' ? 'success' : 'warning'}>
             {activity.grading_mode === 'auto' ? 'Auto-graded' : 'Teacher-graded'}
+          </Badge>
+          <Badge variant={isRequired ? 'danger' : 'neutral'}>
+            {isRequired ? 'Required' : 'Optional'}
           </Badge>
         </div>
         <span className="vll-hint" style={{ fontWeight: 600 }}>
@@ -49,9 +31,14 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
         </span>
       </div>
 
-      <p style={{ margin: '0.4rem 0 0.9rem', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
+      <p style={{ margin: '0.4rem 0 0.5rem', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
         {activity.prompt}
       </p>
+      {config.instructions && (
+        <p className="vll-hint" style={{ margin: '0 0 0.85rem', whiteSpace: 'pre-wrap' }}>
+          {config.instructions}
+        </p>
+      )}
 
       {activity.activity_type === 'single_choice' && (
         <div className="vll-grid" style={{ gap: '0.45rem' }}>
@@ -91,8 +78,11 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
       {activity.activity_type === 'multiple_choice' && (
         <div className="vll-grid" style={{ gap: '0.45rem' }}>
           {(config.options ?? []).map((opt) => {
-            const selected = Array.isArray(response.selectedOptionIds) ? response.selectedOptionIds : [];
-            const checked = selected.includes(opt.id);
+            const normOptId = String(opt.id ?? '').trim().toLowerCase();
+            const selected = Array.isArray(response.selectedOptionIds)
+              ? response.selectedOptionIds.map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean)
+              : [];
+            const checked = Boolean(normOptId) && selected.includes(normOptId);
             return (
               <label
                 key={opt.id}
@@ -112,8 +102,10 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
                   checked={checked}
                   disabled={disabled}
                   onChange={() => {
-                    const next = checked ? selected.filter((x) => x !== opt.id) : [...selected, opt.id];
-                    update({ selectedOptionIds: next });
+                    const set = new Set(selected);
+                    if (checked) set.delete(normOptId);
+                    else if (normOptId) set.add(normOptId);
+                    update({ selectedOptionIds: Array.from(set) });
                   }}
                 />
                 <span>{opt.text}</span>
@@ -170,20 +162,16 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
 
       {activity.activity_type === 'email_draft' && (
         <div className="vll-grid" style={{ gap: '0.65rem' }}>
-          {config.scenarioHint && <p className="vll-hint" style={{ margin: 0 }}>{config.scenarioHint}</p>}
           <div className="vll-field">
             <label htmlFor={`email-to-${activity.id}`}>To</label>
             <input
               id={`email-to-${activity.id}`}
               className="vll-input"
-              value={response.to ? response.to : (!config.noPrefill ? (scenario?.hrEmail ?? '') : '')}
+              value={response.to ?? ''}
               disabled={disabled}
-              placeholder={config.noPrefill ? 'Enter the HR manager email from your scenario' : 'hr@company.demo.vll'}
+              placeholder="Recipient email"
               onChange={(e) => update({ to: e.target.value })}
             />
-            {!config.noPrefill && scenario?.hrManager && (
-              <span className="vll-hint">Simulated HR recipient: {scenario.hrManager}</span>
-            )}
           </div>
           <div className="vll-field">
             <label htmlFor={`email-sub-${activity.id}`}>Subject</label>
@@ -204,40 +192,10 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
               style={{ minHeight: '180px' }}
               value={response.body ?? ''}
               disabled={disabled}
-              placeholder="Professional greeting, self-introduction, internship request, skills/project, challenge response, and polite closing…"
-              onPaste={blockPaste}
-              onDrop={blockPaste}
-              onKeyDown={handleBodyKeyDown}
-              onChange={(e) => {
-                if (pasteNotice) setPasteNotice('');
-                update({ body: e.target.value });
-              }}
+              placeholder="Write your email response…"
+              onChange={(e) => update({ body: e.target.value })}
             />
-            {pasteNotice && (
-              <div className="vll-alert vll-alert-warning" role="status" style={{ marginTop: '0.35rem', marginBottom: 0 }}>
-                {pasteNotice}
-              </div>
-            )}
-            {config.suggestedWords && (
-              <span className="vll-hint">
-                Word count: {String(response.body ?? '').trim() ? String(response.body ?? '').trim().split(/\s+/).length : 0} (suggested: {config.suggestedWords} words)
-              </span>
-            )}
           </div>
-          {(config.fields?.includes('signature') || response.signature !== undefined) && (
-            <div className="vll-field">
-              <label htmlFor={`email-sig-${activity.id}`}>Signature</label>
-              <textarea
-                id={`email-sig-${activity.id}`}
-                className="vll-textarea"
-                style={{ minHeight: '72px' }}
-                value={response.signature ?? ''}
-                disabled={disabled}
-                placeholder="Sincerely,&#10;Your Full Name&#10;Diploma Computer Engineering&#10;Phone / Email"
-                onChange={(e) => update({ signature: e.target.value })}
-              />
-            </div>
-          )}
         </div>
       )}
     </div>

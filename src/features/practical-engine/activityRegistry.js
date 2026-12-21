@@ -1,7 +1,7 @@
 /**
  * Isolated Activity-Type Extension Registry for VLL V2.
- * Adding a new activity type requires registering one isolated plugin object
- * without rewriting existing activity types, dashboards, or the Practical Engine.
+ * Supports Phase 1 question types (single_choice, multiple_choice, short_answer, long_answer)
+ * plus extensible plugin registration without hardcoding practicals or demo scenarios.
  */
 
 const registry = new Map();
@@ -21,21 +21,61 @@ export function listActivityTypes() {
   return Array.from(registry.values());
 }
 
+export function listBuilderActivityTypes() {
+  return Array.from(registry.values()).filter((def) => def.builderEnabled !== false);
+}
+
+export function isResponseProvided(activity, responseJson) {
+  if (!responseJson || typeof responseJson !== 'object') return false;
+  const type = activity?.activity_type;
+  if (type === 'single_choice') {
+    return Boolean(String(responseJson.selectedOptionId ?? responseJson.selected_option_id ?? '').trim());
+  }
+  if (type === 'multiple_choice') {
+    return (
+      Array.isArray(responseJson.selectedOptionIds) &&
+      responseJson.selectedOptionIds.some((id) => String(id ?? '').trim() !== '')
+    );
+  }
+  if (type === 'short_answer' || type === 'long_answer' || type === 'command_text') {
+    return Boolean(String(responseJson.text ?? '').trim());
+  }
+  if (type === 'email_draft') {
+    return Boolean(String(responseJson.body ?? '').trim());
+  }
+  return Boolean(String(responseJson.fileId ?? responseJson.url ?? '').trim());
+}
+
 export function validateActivityForPublish(activity) {
   const def = getActivityType(activity?.activity_type);
   if (!def) {
     return `Unsupported activity type: ${activity?.activity_type}`;
   }
   if (!String(activity?.prompt ?? '').trim()) {
-    return `Activity #${activity?.sort_order ?? '?'}: prompt is required.`;
+    return `Question #${activity?.sort_order ?? '?'}: prompt is required.`;
   }
   const marks = Number(activity?.max_marks);
   if (!Number.isFinite(marks) || marks < 0) {
-    return `Activity #${activity?.sort_order ?? '?'}: marks must be 0 or greater.`;
+    return `Question #${activity?.sort_order ?? '?'}: marks must be 0 or greater.`;
   }
   if (activity.grading_mode === 'auto' && !def.supportsAutoGrading) {
-    return `Activity #${activity?.sort_order ?? '?'}: ${def.label} does not support auto-grading.`;
+    return `Question #${activity?.sort_order ?? '?'}: ${def.label} does not support auto-grading.`;
   }
+
+  if (activity.grading_mode === 'manual' && Array.isArray(activity.config_json?.rubric)) {
+    let rubricSum = 0;
+    for (const crit of activity.config_json.rubric) {
+      const m = Number(crit?.maxMarks ?? 0);
+      if (!Number.isFinite(m) || m < 0) {
+        return `Question #${activity?.sort_order ?? '?'}: rubric criterion maxMarks must be 0 or greater.`;
+      }
+      rubricSum += m;
+    }
+    if (rubricSum > marks + 0.001) {
+      return `Question #${activity?.sort_order ?? '?'}: rubric criteria total (${rubricSum}) exceeds question max marks (${marks}).`;
+    }
+  }
+
   return def.validateConfig?.(activity.config_json ?? {}, activity.grading_mode, activity.answer_key_json) ?? null;
 }
 
@@ -46,18 +86,24 @@ export function validatePracticalVersionForPublish(version, activities) {
   const maxMarks = Number(version.max_marks);
   if (!Number.isFinite(maxMarks) || maxMarks <= 0) errors.push('Practical max marks must be greater than 0.');
   if (!Array.isArray(activities) || activities.length === 0) {
-    errors.push('Add at least one activity before publishing.');
+    errors.push('Add at least one question before publishing.');
     return errors;
   }
 
   let sum = 0;
   for (const act of activities) {
+    if (version.practical_type === 'objective' && act.grading_mode !== 'auto') {
+      errors.push(`Objective practicals cannot contain manual-graded question #${act.sort_order ?? '?'}.`);
+    }
+    if (version.practical_type === 'written' && act.grading_mode !== 'manual') {
+      errors.push(`Written practicals cannot contain auto-graded question #${act.sort_order ?? '?'}.`);
+    }
     const err = validateActivityForPublish(act);
     if (err) errors.push(err);
     sum += Number(act.max_marks) || 0;
   }
   if (Math.abs(sum - maxMarks) > 0.001) {
-    errors.push(`Sum of activity marks (${sum}) must equal practical max marks (${maxMarks}).`);
+    errors.push(`Sum of question marks (${sum}) must equal practical max marks (${maxMarks}).`);
   }
   return errors;
 }
@@ -72,14 +118,32 @@ export function gradeObjectiveActivity(activity, responseJson) {
 }
 
 // ----------------------------------------------------------------------------
-// Built-in Activity Type Plugins (6 types)
+// Built-in Activity Type Plugins (Phase 1 Builder types + compatible legacy)
 // ----------------------------------------------------------------------------
+
+function validateChoiceOptions(config, label) {
+  const opts = config?.options;
+  if (!Array.isArray(opts) || opts.length < 2) {
+    return `${label} requires at least 2 options.`;
+  }
+  const seen = new Set();
+  for (const opt of opts) {
+    const id = String(opt?.id ?? '').trim().toLowerCase();
+    const text = String(opt?.text ?? '').trim();
+    if (!id) return `${label} has an option with a missing ID.`;
+    if (!text) return `${label} cannot have blank option text.`;
+    if (seen.has(id)) return `${label} contains duplicate option IDs.`;
+    seen.add(id);
+  }
+  return null;
+}
 
 registerActivityType({
   type: 'single_choice',
   label: 'Single Choice (MCQ)',
   defaultGradingMode: 'auto',
   supportsAutoGrading: true,
+  builderEnabled: true,
   createDefaultConfig: () => ({
     options: [
       { id: 'a', text: 'Option A' },
@@ -89,21 +153,20 @@ registerActivityType({
   createDefaultAnswerKey: () => ({ correctOptionId: 'a' }),
   createEmptyResponse: () => ({ selectedOptionId: '' }),
   validateConfig: (config, gradingMode, answerKey) => {
-    const opts = config?.options;
-    if (!Array.isArray(opts) || opts.length < 2) {
-      return 'Single-choice activity requires at least 2 options.';
-    }
+    const optErr = validateChoiceOptions(config, 'Single-choice question');
+    if (optErr) return optErr;
     if (gradingMode === 'auto') {
-      const target = String(answerKey?.correctOptionId ?? '').trim();
-      if (!target || !opts.some((o) => String(o.id) === target)) {
-        return 'Single-choice auto-graded activity requires a valid correctOptionId.';
+      const target = String(answerKey?.correctOptionId ?? '').trim().toLowerCase();
+      if (!target || !config.options.some((o) => String(o.id ?? '').trim().toLowerCase() === target)) {
+        return 'Single-choice auto-graded question requires a valid correctOptionId.';
       }
     }
     return null;
   },
   grade: (answerKey, response) => {
+    if (!response || typeof response.selectedOptionId !== 'string') return false;
     const expected = String(answerKey?.correctOptionId ?? '').trim().toLowerCase();
-    const actual = String(response?.selectedOptionId ?? '').trim().toLowerCase();
+    const actual = response.selectedOptionId.trim().toLowerCase();
     return Boolean(expected && actual === expected);
   },
 });
@@ -113,6 +176,7 @@ registerActivityType({
   label: 'Multiple Choice (Multi-Select)',
   defaultGradingMode: 'auto',
   supportsAutoGrading: true,
+  builderEnabled: true,
   createDefaultConfig: () => ({
     options: [
       { id: 'a', text: 'Option A' },
@@ -123,21 +187,25 @@ registerActivityType({
   createDefaultAnswerKey: () => ({ correctOptionIds: ['a'] }),
   createEmptyResponse: () => ({ selectedOptionIds: [] }),
   validateConfig: (config, gradingMode, answerKey) => {
-    const opts = config?.options;
-    if (!Array.isArray(opts) || opts.length < 2) {
-      return 'Multiple-choice activity requires at least 2 options.';
-    }
+    const optErr = validateChoiceOptions(config, 'Multiple-select question');
+    if (optErr) return optErr;
     if (gradingMode === 'auto') {
       const ids = answerKey?.correctOptionIds;
       if (!Array.isArray(ids) || ids.length === 0) {
-        return 'Multiple-choice auto-graded activity requires at least one correctOptionIds entry.';
+        return 'Multiple-select auto-graded question requires at least one correctOptionIds entry.';
+      }
+      const validIds = new Set(config.options.map((o) => String(o.id ?? '').trim().toLowerCase()));
+      if (ids.some((id) => !validIds.has(String(id ?? '').trim().toLowerCase()))) {
+        return 'Multiple-select answer key references an unknown option.';
       }
     }
     return null;
   },
   grade: (answerKey, response) => {
     const norm = (arr) =>
-      Array.isArray(arr) ? [...new Set(arr.map((x) => String(x).trim().toLowerCase()))].sort() : [];
+      Array.isArray(arr)
+        ? [...new Set(arr.map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean))].sort()
+        : [];
     const expected = norm(answerKey?.correctOptionIds);
     const actual = norm(response?.selectedOptionIds);
     return expected.length > 0 && expected.length === actual.length && expected.every((v, i) => v === actual[i]);
@@ -145,36 +213,11 @@ registerActivityType({
 });
 
 registerActivityType({
-  type: 'command_text',
-  label: 'Command / Structured Text',
-  defaultGradingMode: 'auto',
-  supportsAutoGrading: true,
-  createDefaultConfig: () => ({ placeholder: 'Enter command or exact expression' }),
-  createDefaultAnswerKey: () => ({ acceptedAnswers: [], caseSensitive: false }),
-  createEmptyResponse: () => ({ text: '' }),
-  validateConfig: (_config, gradingMode, answerKey) => {
-    if (gradingMode === 'auto') {
-      const accepted = answerKey?.acceptedAnswers;
-      if (!Array.isArray(accepted) || accepted.filter((a) => String(a).trim()).length === 0) {
-        return 'Auto-graded command/text activity requires at least one accepted answer.';
-      }
-    }
-    return null;
-  },
-  grade: (answerKey, response) => {
-    const cs = Boolean(answerKey?.caseSensitive);
-    const norm = (v) => (cs ? String(v ?? '').trim() : String(v ?? '').trim().toLowerCase());
-    const actual = norm(response?.text);
-    const accepted = Array.isArray(answerKey?.acceptedAnswers) ? answerKey.acceptedAnswers : [];
-    return actual !== '' && accepted.some((a) => norm(a) === actual);
-  },
-});
-
-registerActivityType({
   type: 'short_answer',
-  label: 'Short Written Answer',
+  label: 'Short Text Answer',
   defaultGradingMode: 'manual',
   supportsAutoGrading: false,
+  builderEnabled: true,
   createDefaultConfig: () => ({ placeholder: 'Write a concise response…' }),
   createDefaultAnswerKey: () => null,
   createEmptyResponse: () => ({ text: '' }),
@@ -183,13 +226,42 @@ registerActivityType({
 
 registerActivityType({
   type: 'long_answer',
-  label: 'Long Written Response',
+  label: 'Long Text Response',
   defaultGradingMode: 'manual',
   supportsAutoGrading: false,
-  createDefaultConfig: () => ({ placeholder: 'Write your detailed answer…' }),
+  builderEnabled: true,
+  createDefaultConfig: () => ({ placeholder: 'Write your detailed response…' }),
   createDefaultAnswerKey: () => null,
   createEmptyResponse: () => ({ text: '' }),
   validateConfig: () => null,
+});
+
+registerActivityType({
+  type: 'command_text',
+  label: 'Command / Structured Text',
+  defaultGradingMode: 'auto',
+  supportsAutoGrading: true,
+  builderEnabled: false,
+  createDefaultConfig: () => ({ placeholder: 'Enter command or exact expression' }),
+  createDefaultAnswerKey: () => ({ acceptedAnswers: [], caseSensitive: false }),
+  createEmptyResponse: () => ({ text: '' }),
+  validateConfig: (_config, gradingMode, answerKey) => {
+    if (gradingMode === 'auto') {
+      const accepted = answerKey?.acceptedAnswers;
+      if (!Array.isArray(accepted) || accepted.filter((a) => String(a).trim()).length === 0) {
+        return 'Auto-graded command/text question requires at least one accepted answer.';
+      }
+    }
+    return null;
+  },
+  grade: (answerKey, response) => {
+    if (!response || typeof response.text !== 'string') return false;
+    const cs = Boolean(answerKey?.caseSensitive);
+    const norm = (v) => (cs ? String(v ?? '').trim() : String(v ?? '').trim().toLowerCase());
+    const actual = norm(response.text);
+    const accepted = Array.isArray(answerKey?.acceptedAnswers) ? answerKey.acceptedAnswers : [];
+    return actual !== '' && accepted.some((a) => norm(a) === actual);
+  },
 });
 
 registerActivityType({
@@ -197,7 +269,8 @@ registerActivityType({
   label: 'Formal Email Draft',
   defaultGradingMode: 'manual',
   supportsAutoGrading: false,
-  createDefaultConfig: () => ({ scenarioHint: 'Draft a professional formal email.' }),
+  builderEnabled: false,
+  createDefaultConfig: () => ({ placeholder: 'Draft a formal email.' }),
   createDefaultAnswerKey: () => null,
   createEmptyResponse: () => ({ to: '', subject: '', body: '' }),
   validateConfig: () => null,

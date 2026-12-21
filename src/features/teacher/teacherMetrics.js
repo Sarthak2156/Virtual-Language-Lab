@@ -295,11 +295,9 @@ export function computeEvaluationBreakdown({
   activities = [],
   responses = [],
   rubric = {},
-  attemptAutoScore = null,
 }) {
   let autoMax = 0;
-  let autoFromResponses = 0;
-  let hasResponseAutoMarks = false;
+  let autoEarned = 0;
   let manualMax = 0;
   let manualAwarded = 0;
 
@@ -309,8 +307,7 @@ export function computeEvaluationBreakdown({
       autoMax += actMax;
       const resp = responses.find((r) => r.activity_id === act.id);
       if (resp && resp.auto_marks !== null && resp.auto_marks !== undefined) {
-        hasResponseAutoMarks = true;
-        autoFromResponses += Number(resp.auto_marks) || 0;
+        autoEarned += Number(resp.auto_marks) || 0;
       }
     } else {
       manualMax += actMax;
@@ -322,9 +319,6 @@ export function computeEvaluationBreakdown({
     }
   }
 
-  const autoEarned = hasResponseAutoMarks
-    ? autoFromResponses
-    : Number(attemptAutoScore ?? 0) || 0;
   const finalTotal = Number((autoEarned + manualAwarded).toFixed(2));
   const totalMax = Number((autoMax + manualMax).toFixed(2));
 

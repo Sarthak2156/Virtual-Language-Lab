@@ -9,6 +9,7 @@ const NAV_BY_ROLE = {
     { to: '/admin/users', label: 'Users & Resets' },
     { to: '/admin/academics', label: 'Batches & Subjects' },
     { to: '/admin/practicals', label: 'Practical & Assignment Management' },
+    { to: '/admin/builder', label: 'Practical Builder' },
     { to: '/admin/progress', label: 'Academic Progress' },
     { to: '/admin/audit', label: 'Audit Logs' },
     { to: '/notifications', label: 'Notifications' },
