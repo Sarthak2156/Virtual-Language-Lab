@@ -13,11 +13,23 @@ import {
 
 const mockUseAuth = vi.fn();
 
+const mockStudentFetchDashboard = vi.fn();
+
 vi.mock('../../src/features/auth/AuthContext.jsx', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+vi.mock('../../src/lib/api.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    studentFetchDashboard: (...args) => mockStudentFetchDashboard(...args),
+  };
+});
+
 import ProfilePage from '../../src/features/student/ProfilePage.jsx';
+import StudentDashboardPage from '../../src/features/student/StudentDashboardPage.jsx';
+import PortalLayout from '../../src/components/PortalLayout.jsx';
 import { RequireRole } from '../../src/app/RouteGuards.jsx';
 
 describe('Profile Completion & Profile Management Enhancement', () => {
@@ -129,11 +141,11 @@ describe('Profile Completion & Profile Management Enhancement', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Complete your profile to continue. All required details must be filled in.');
+    expect(screen.queryByLabelText(/Department/i)).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/First Name/i), 'Aarav');
     await user.type(screen.getByLabelText(/Surname/i), 'Patil');
     await user.type(screen.getByLabelText(/Email \(Optional\)/i), 'aarav.patil@example.com');
-    await user.selectOptions(screen.getByLabelText(/Department/i), 'Computer Engineering');
     await user.selectOptions(screen.getByLabelText(/Branch/i), 'Computer Engineering');
     await user.click(screen.getByRole('button', { name: /Save & Continue/i }));
 
@@ -143,7 +155,7 @@ describe('Profile Completion & Profile Management Enhancement', () => {
         middleName: '',
         surname: 'Patil',
         email: 'aarav.patil@example.com',
-        department: 'Computer Engineering',
+        department: '',
         branch: 'Computer Engineering',
         designation: '',
       });
@@ -213,8 +225,10 @@ describe('Profile Completion & Profile Management Enhancement', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByLabelText(/First Name/i)).not.toBeInTheDocument();
 
-    // Open Edit Profile & Save Changes (staff login email must be disabled/read-only)
+    // Open Edit Profile & Save Changes (staff login email must be disabled/read-only, Department & Branch visible)
     await user.click(screen.getByRole('button', { name: 'Edit Profile' }));
+    expect(screen.getByLabelText(/Department/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Branch/i)).toBeInTheDocument();
     const staffEmailInput = screen.getByLabelText(/Login Email/i);
     expect(staffEmailInput).toBeDisabled();
     expect(screen.getByText('Login email cannot be changed from Profile.')).toBeInTheDocument();
@@ -244,5 +258,62 @@ describe('Profile Completion & Profile Management Enhancement', () => {
       expect(finishPasswordChange).toHaveBeenCalledWith('NewStrong@456', 'OldPass@123');
       expect(screen.getByRole('status')).toHaveTextContent('Password successfully updated.');
     });
+  });
+
+  it('renders college-branded student header and simplified 2-card Student Dashboard', async () => {
+    mockUseAuth.mockReturnValue({
+      isLoading: false,
+      logout: vi.fn(),
+      profile: {
+        id: 'stu-1',
+        role: 'student',
+        enrollment_number: '246009',
+        first_name: 'Aarav',
+        surname: 'Patil',
+        full_name: 'Aarav Patil',
+        branch: 'Computer Engineering',
+        is_active: true,
+        must_change_password: false,
+        profile_completed: true,
+      },
+    });
+    mockStudentFetchDashboard.mockResolvedValue({
+      activeMembership: {
+        batches: { name: 'S1', department: 'Computer Engineering', semester: 1, academic_years: { label: '2026-27' } },
+      },
+      teachers: [],
+      assignments: [{ id: 'a-1', is_open: true, practicals: { number: 1, title: 'Email', is_active: true }, practical_versions: { title: 'Email', max_marks: 20, version_number: 1 }, subjects: { code: 'PC101' } }],
+      attempts: [{ id: 'att-1', practical_assignment_id: 'a-1', status: 'submitted' }],
+      evaluations: [{ id: 'ev-1', attempt_id: 'att-1', total_marks: 18, max_marks: 20 }],
+      activePermissions: [],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/student']}>
+        <Routes>
+          <Route
+            path="/student"
+            element={
+              <PortalLayout>
+                <StudentDashboardPage />
+              </PortalLayout>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Enrollment No.');
+
+    const bannerTitle = document.querySelector('.vll-portal-banner-title');
+    expect(bannerTitle).toHaveTextContent('Government Polytechnic, Chhatrapati Sambhajinagar');
+    expect(bannerTitle).not.toHaveTextContent(/Student Practical Portal/i);
+    expect(screen.getByText('Role: STUDENT')).toBeInTheDocument();
+
+    const statLabels = Array.from(document.querySelectorAll('.vll-stat-label')).map((el) => el.textContent);
+    expect(statLabels).toEqual(['Enrollment No.', 'Assigned Practicals']);
+    expect(screen.getByText('246009')).toBeInTheDocument();
+    expect(screen.queryByText('Submitted Attempts')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Published Results' })).toBeInTheDocument();
   });
 });

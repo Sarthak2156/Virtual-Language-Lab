@@ -114,8 +114,14 @@ export default function PortalLayout({ children }) {
 
       <div className="vll-portal-banner">
         <p className="vll-portal-banner-title">
-          {ROLE_PORTAL_LABEL[profile?.role] ?? 'Virtual Language Lab'}
-          {currentItem ? <span className="vll-portal-current"> · {currentItem.label}</span> : null}
+          {profile?.role === 'student' ? (
+            'Government Polytechnic, Chhatrapati Sambhajinagar'
+          ) : (
+            <>
+              {ROLE_PORTAL_LABEL[profile?.role] ?? 'Virtual Language Lab'}
+              {currentItem ? <span className="vll-portal-current"> · {currentItem.label}</span> : null}
+            </>
+          )}
         </p>
         <span className="vll-portal-banner-meta">
           Role: {String(profile?.role ?? '').toUpperCase()}

@@ -26,9 +26,6 @@ export default function StudentDashboardPage() {
   const activePerms = data?.activePermissions ?? [];
   const activeBatch = data?.activeMembership?.batches ?? null;
 
-  const submittedCount = attempts.filter((a) => a.status !== 'in_progress').length;
-  const publishedCount = evaluations.length;
-
   return (
     <div>
       <PageHeader
@@ -47,15 +44,13 @@ export default function StudentDashboardPage() {
           <Link to="/profile" style={{ fontWeight: 700, textDecoration: 'underline' }}>
             complete your profile details
           </Link>{' '}
-          (full name, department, and optional email).
+          (full name, branch, and optional email).
         </Alert>
       )}
 
-      <div className="vll-grid vll-grid-4" style={{ marginBottom: '1.25rem' }}>
+      <div className="vll-grid vll-grid-2" style={{ marginBottom: '1.25rem' }}>
         <StatCard label="Enrollment No." value={profile?.enrollment_number || '—'} />
         <StatCard label="Assigned Practicals" value={assignments.length} />
-        <StatCard label="Submitted Attempts" value={submittedCount} />
-        <StatCard label="Published Results" value={publishedCount} />
       </div>
 
       {data?.teachers?.length > 0 && (

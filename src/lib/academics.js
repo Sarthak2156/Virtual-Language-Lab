@@ -60,7 +60,7 @@ export function isProfileComplete(profile) {
   }
   const hasFirst = Boolean(String(profile.first_name ?? '').trim());
   const hasSurname = Boolean(String(profile.surname ?? '').trim());
-  const hasDept = Boolean(String(profile.department ?? '').trim());
+  const hasDept = profile.role === 'student' || Boolean(String(profile.department ?? '').trim());
   const hasBranch = Boolean(String(profile.branch ?? '').trim());
   const hasStaffEmail = profile.role === 'student' || Boolean(String(profile.email ?? '').trim());
   return hasFirst && hasSurname && hasDept && hasBranch && hasStaffEmail;

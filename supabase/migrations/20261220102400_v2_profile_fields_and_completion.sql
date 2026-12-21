@@ -74,7 +74,7 @@ update public.profiles
 set profile_completed = (
   nullif(trim(coalesce(first_name, '')), '') is not null
   and nullif(trim(coalesce(surname, '')), '') is not null
-  and nullif(trim(coalesce(department, '')), '') is not null
+  and (role = 'student' or nullif(trim(coalesce(department, '')), '') is not null)
   and nullif(trim(coalesce(branch, '')), '') is not null
   and (role = 'student' or nullif(trim(coalesce(email, '')), '') is not null)
 );
@@ -111,7 +111,7 @@ begin
   new.profile_completed := (
     new.first_name is not null
     and new.surname is not null
-    and new.department is not null
+    and (new.role = 'student' or new.department is not null)
     and new.branch is not null
     and (new.role = 'student' or new.email is not null)
   );
@@ -245,7 +245,7 @@ begin
   if v_surname is null then
     raise exception 'Surname is required.';
   end if;
-  if v_dept is null or not (v_dept = any(v_allowed_departments)) then
+  if v_existing.role <> 'student' and (v_dept is null or not (v_dept = any(v_allowed_departments))) then
     raise exception 'Please select a valid department.';
   end if;
   if v_branch is null then
@@ -275,7 +275,7 @@ begin
       middle_name = v_middle,
       surname = v_surname,
       email = case when v_existing.role = 'student' then v_email else email end,
-      department = v_dept,
+      department = case when v_existing.role = 'student' then department else v_dept end,
       branch = v_branch,
       designation = case when v_existing.role = 'student' then designation else v_desig end
   where id = v_uid

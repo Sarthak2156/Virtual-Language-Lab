@@ -98,7 +98,7 @@ export default function ProfilePage() {
       setProfileError('Surname is required.');
       return;
     }
-    if (!cleanDept) {
+    if (!isStudent && !cleanDept) {
       setProfileError('Please select your department.');
       return;
     }
@@ -119,7 +119,7 @@ export default function ProfilePage() {
         middleName: cleanMiddle,
         surname: cleanSurname,
         email: cleanEmail,
-        department: cleanDept,
+        department: isStudent ? '' : cleanDept,
         branch: cleanBranch,
         designation: cleanDesig,
       });
@@ -255,7 +255,9 @@ export default function ProfilePage() {
               <div><div className="vll-hint">Enrollment Number</div><strong>{profile.enrollment_number}</strong></div>
             )}
             <div><div className="vll-hint">Email</div><strong>{profile?.email || 'Not provided (optional)'}</strong></div>
-            <div><div className="vll-hint">Department</div><strong>{profile?.department || '—'}</strong></div>
+            {profile?.role !== 'student' && (
+              <div><div className="vll-hint">Department</div><strong>{profile?.department || '—'}</strong></div>
+            )}
             <div><div className="vll-hint">Branch</div><strong>{profile?.branch || '—'}</strong></div>
             {profile?.role !== 'student' && (
               <div><div className="vll-hint">Designation</div><strong>{profile?.designation || '—'}</strong></div>
@@ -316,21 +318,23 @@ export default function ProfilePage() {
             </div>
 
             <div className="vll-form-grid">
-              <div className="vll-field">
-                <label htmlFor="pf-dept">Department *</label>
-                <select
-                  id="pf-dept"
-                  className="vll-select"
-                  value={form.department}
-                  onChange={(e) => setForm({ ...form, department: e.target.value })}
-                  required
-                >
-                  <option value="">Select department…</option>
-                  {DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>{dept}</option>
-                  ))}
-                </select>
-              </div>
+              {profile?.role !== 'student' && (
+                <div className="vll-field">
+                  <label htmlFor="pf-dept">Department *</label>
+                  <select
+                    id="pf-dept"
+                    className="vll-select"
+                    value={form.department}
+                    onChange={(e) => setForm({ ...form, department: e.target.value })}
+                    required
+                  >
+                    <option value="">Select department…</option>
+                    {DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>{dept}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="vll-field">
                 <label htmlFor="pf-branch">Branch *</label>
                 <select

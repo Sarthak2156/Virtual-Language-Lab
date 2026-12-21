@@ -116,12 +116,15 @@ a:focus-visible {
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--color-heading-primary);
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .vll-portal-banner-meta {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--color-sidebar-link);
+  flex-shrink: 0;
 }
 
 .vll-brand {
