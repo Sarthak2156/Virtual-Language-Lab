@@ -7,6 +7,7 @@ import {
   studentSubmitAttempt,
 } from '../../lib/api.js';
 import ActivityRenderer from '../practical-engine/ActivityRenderer.jsx';
+import { isResponseProvided } from '../practical-engine/activityRegistry.js';
 import { formatDateTime } from '../../lib/validation.js';
 import { Alert, Badge, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
 
@@ -104,13 +105,20 @@ export default function StudentPracticalRunnerPage() {
 
   function handleSubmit() {
     if (!data?.activeAttempt) return;
+    setError('');
+    for (const act of data.activities ?? []) {
+      if (act.is_required !== false && !isResponseProvided(act, drafts[act.id])) {
+        setError(`Question #${act.sort_order} is required. Please provide an answer before submitting.`);
+        return;
+      }
+    }
     setConfirmSubmitOpen(true);
   }
 
   if (loading) return <LoadingState message="Loading practical workspace…" />;
   if (!data) return <Alert variant="error">{error || 'Practical not found.'}</Alert>;
 
-  const { assignment, activities, attempts, activeAttempt, evaluation, hasResubmissionPermission, scenario } = data;
+  const { assignment, activities, attempts, activeAttempt, evaluation, hasResubmissionPermission } = data;
   const version = assignment.practical_versions;
   const isSingleAttempt = Number(version?.config_json?.maxAttempts) === 1;
   const isAvailable = Boolean(assignment.is_open);
@@ -173,26 +181,6 @@ export default function StudentPracticalRunnerPage() {
         )}
       </div>
 
-      {scenario && (
-        <div className="vll-card" style={{ borderColor: 'var(--color-navy)', background: 'var(--color-bg-subtle)' }}>
-          <h2 style={{ marginTop: 0, fontSize: '1.05rem', color: 'var(--color-navy)' }}>
-            Your Assigned Scenario
-          </h2>
-          <div className="vll-grid vll-grid-2" style={{ gap: '0.55rem', fontSize: '0.92rem' }}>
-            <div><strong>Company:</strong> {scenario.company}</div>
-            <div><strong>HR Manager:</strong> {scenario.hrManager}</div>
-            {scenario.hrEmail && <div><strong>HR Email:</strong> {scenario.hrEmail}</div>}
-            <div><strong>Internship Role:</strong> {scenario.role}</div>
-            <div><strong>Duration:</strong> {scenario.duration}</div>
-            <div><strong>Technical Skill to Highlight:</strong> {scenario.skill}</div>
-            <div><strong>Academic Project / Achievement:</strong> {scenario.project}</div>
-          </div>
-          <div style={{ marginTop: '0.6rem', fontSize: '0.92rem' }}>
-            <strong>Special Requirement / Challenge:</strong> {scenario.challenge}
-          </div>
-        </div>
-      )}
-
       {evaluation && (
         <div className="vll-card" style={{ borderColor: 'var(--color-success-border)', background: 'var(--color-success-bg)' }}>
           <h2 style={{ marginTop: 0, fontSize: '1.05rem', color: 'var(--color-success-text)' }}>
@@ -205,20 +193,13 @@ export default function StudentPracticalRunnerPage() {
       {activeAttempt && (
         <div style={{ marginTop: '1rem' }}>
           {activities.length > 0 && (() => {
-            const answeredCount = activities.filter((act) => {
-              const val = drafts[act.id];
-              if (!val) return false;
-              if (act.activity_type === 'single_choice') return Boolean(val.selectedOptionId);
-              if (act.activity_type === 'multiple_choice') return Array.isArray(val.selectedOptionIds) && val.selectedOptionIds.length > 0;
-              if (act.activity_type === 'email_draft') return Boolean(val.subject?.trim() || val.body?.trim());
-              return Boolean(val.text?.trim());
-            }).length;
+            const answeredCount = activities.filter((act) => isResponseProvided(act, drafts[act.id])).length;
             const pct = Math.round((answeredCount / activities.length) * 100);
             return (
               <div className="vll-card" style={{ padding: '0.85rem 1.1rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.88rem', marginBottom: '0.4rem' }}>
                   <strong>Progress</strong>
-                  <span>{answeredCount} of {activities.length} activities answered ({pct}%)</span>
+                  <span>{answeredCount} of {activities.length} questions answered ({pct}%)</span>
                 </div>
                 <div style={{ height: '8px', background: 'var(--color-bg-subtle)', borderRadius: '9999px', overflow: 'hidden', border: '1px solid var(--color-border)' }}>
                   <div style={{ width: `${pct}%`, height: '100%', background: 'var(--color-primary)', transition: 'width 0.2s ease' }} />
@@ -231,7 +212,6 @@ export default function StudentPracticalRunnerPage() {
               key={act.id}
               activity={act}
               value={drafts[act.id]}
-              scenario={scenario}
               disabled={!isDraftEditable || busy}
               onChange={(val) => setDrafts((prev) => ({ ...prev, [act.id]: val }))}
             />

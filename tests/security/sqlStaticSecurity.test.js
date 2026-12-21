@@ -7,8 +7,8 @@ const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).so
 const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
 
 describe('V2 SQL Migrations Static Security Audit', () => {
-  it('contains 25 clean ordered V2 migrations', () => {
-    expect(files.length).toBe(25);
+  it('contains 30 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(30);
   });
 
   it('enables RLS on every public application table and revokes anon access', () => {
@@ -126,5 +126,33 @@ describe('V2 SQL Migrations Static Security Audit', () => {
     expect(allSql).toMatch(/add column if not exists profile_completed boolean not null default false/i);
     expect(allSql).toMatch(/email = case when v_existing\.role = 'student' then v_email else email end/i);
     expect(allSql).toMatch(/Staff login email cannot be modified from Profile/i);
+    expect(allSql).toMatch(/create or replace function private\.grade_attempt_auto_responses/i);
+    expect(allSql).toMatch(/perform set_config\('vll\.approved_auto_grade', 'true', true\);/i);
+    expect(allSql).toMatch(/revoke all on function private\.grade_attempt_auto_responses\(uuid\) from public, anon, authenticated;/i);
+    expect(allSql).toMatch(/perform private\.grade_attempt_auto_responses\(p_attempt_id\);/i);
+    expect(allSql).toMatch(/revoke insert, update on table public\.attempt_responses from authenticated;/i);
+    expect(allSql).toMatch(/grant insert \(attempt_id, activity_id, response_json\) on table public\.attempt_responses to authenticated;/i);
+    expect(allSql).toMatch(/grant update \(response_json\) on table public\.attempt_responses to authenticated;/i);
+    expect(allSql).toMatch(/add column if not exists is_required boolean not null default true/i);
+    expect(allSql).toMatch(/add constraint pa_activity_type_check check/i);
+    expect(allSql).toMatch(/Question #% is required\. Please provide an answer before submitting/i);
+    expect(allSql).toMatch(/drop function if exists public\.get_practical_scenario\(uuid, uuid\);/i);
+    expect(allSql).toMatch(/drop function if exists private\.get_demo_email_scenario\(uuid, uuid\);/i);
+    expect(allSql).not.toMatch(/disable trigger/i);
+    expect(allSql).toMatch(/create or replace function public\.reorder_draft_activities/i);
+    expect(allSql).toMatch(/Only draft practical versions can be reordered/i);
+    expect(allSql).toMatch(/Duplicate or null question IDs are not allowed/i);
+    expect(allSql).toMatch(/One or more question IDs do not belong to this practical version/i);
+    expect(allSql).toMatch(/Incomplete question list: all % question\(s\) in this draft version must be included/i);
+    expect(allSql).toMatch(/revoke all on function public\.reorder_draft_activities\(uuid, uuid\[\]\) from public, anon;/i);
+    expect(allSql).toMatch(/options must each have a valid ID and non-empty text/i);
+    expect(allSql).toMatch(/contains duplicate option IDs/i);
+    expect(allSql).toMatch(/Sort order overflow: cannot compute temporary offset/i);
+    expect(allSql).toMatch(/set sort_order = v_offset \+ u\.ord::integer/i);
+    expect(allSql).toMatch(/revoke insert, update, delete on table public\.attempt_responses from public, anon, authenticated;/i);
+    expect(allSql).toMatch(/create or replace function public\.save_student_response/i);
+    expect(allSql).toMatch(/You can only save responses for your own attempt/i);
+    expect(allSql).toMatch(/revoke all on function public\.save_student_response\(uuid, uuid, jsonb\) from public, anon;/i);
+    expect(allSql).toMatch(/grant execute on function public\.save_student_response\(uuid, uuid, jsonb\) to authenticated, service_role;/i);
   });
 });

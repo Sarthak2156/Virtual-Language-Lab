@@ -593,6 +593,7 @@ export async function adminSaveActivity(activity) {
         sort_order: Number(activity.sort_order),
         activity_type: activity.activity_type,
         grading_mode: activity.grading_mode,
+        is_required: activity.is_required !== false,
         prompt: activity.prompt,
         config_json: activity.config_json ?? {},
         answer_key_json: activity.grading_mode === 'auto' ? activity.answer_key_json : null,
@@ -611,6 +612,7 @@ export async function adminSaveActivity(activity) {
       sort_order: Number(activity.sort_order),
       activity_type: activity.activity_type,
       grading_mode: activity.grading_mode,
+      is_required: activity.is_required !== false,
       prompt: activity.prompt,
       config_json: activity.config_json ?? {},
       answer_key_json: activity.grading_mode === 'auto' ? activity.answer_key_json : null,
@@ -618,6 +620,16 @@ export async function adminSaveActivity(activity) {
     })
     .select()
     .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function adminReorderActivities(versionId, orderedIds) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('reorder_draft_activities', {
+    p_version_id: versionId,
+    p_ordered_ids: orderedIds,
+  });
   if (error) throw new Error(error.message);
   return data;
 }
@@ -913,16 +925,6 @@ export async function teacherFetchAssignmentManagement(assignmentId) {
   };
 }
 
-export async function fetchPracticalScenario(assignmentId, studentId = null) {
-  const client = ensureClient();
-  const { data, error } = await client.rpc('get_practical_scenario', {
-    p_assignment_id: assignmentId,
-    p_student_id: studentId,
-  });
-  if (error) throw new Error(error.message);
-  return data ?? null;
-}
-
 export async function teacherFetchAttemptReview(attemptId) {
   const client = ensureClient();
   const { data: attempt, error: aErr } = await client
@@ -966,16 +968,13 @@ export async function teacherFetchAttemptReview(attemptId) {
     rubricScores = rubricRes.data ?? [];
   }
 
-  let scenario = null;
-  if (attempt.practical_versions?.config_json?.hasScenario) {
-    try {
-      scenario = await fetchPracticalScenario(attempt.practical_assignment_id, attempt.student_id);
-    } catch {
-      scenario = null;
+  const rubricCriteriaByActivity = {};
+  for (const act of activities.data ?? []) {
+    if (Array.isArray(act.config_json?.rubric)) {
+      rubricCriteriaByActivity[act.id] = act.config_json.rubric;
     }
   }
 
-  let rubricCriteria = [];
   const answerKeysByActivity = {};
   const keyRes = await client
     .from('practical_activities')
@@ -986,8 +985,8 @@ export async function teacherFetchAttemptReview(attemptId) {
       if (row.answer_key_json) {
         answerKeysByActivity[row.id] = row.answer_key_json;
       }
-      if (Array.isArray(row.answer_key_json?.rubric)) {
-        rubricCriteria = row.answer_key_json.rubric;
+      if (!rubricCriteriaByActivity[row.id] && Array.isArray(row.answer_key_json?.rubric)) {
+        rubricCriteriaByActivity[row.id] = row.answer_key_json.rubric;
       }
     }
   }
@@ -1000,17 +999,16 @@ export async function teacherFetchAttemptReview(attemptId) {
     rubricScores,
     permissions: permissions.data ?? [],
     attemptHistory: history.data ?? [],
-    scenario,
-    rubricCriteria,
+    rubricCriteriaByActivity,
     answerKeysByActivity,
   };
 }
 
-export async function teacherSaveEvaluation({ attemptId, totalMarks, feedback, publish, rubric = [] }) {
+export async function teacherSaveEvaluation({ attemptId, totalMarks = null, feedback, publish, rubric = [] }) {
   const client = ensureClient();
   const { data, error } = await client.rpc('save_evaluation', {
     p_attempt_id: attemptId,
-    p_total_marks: Number(totalMarks),
+    p_total_marks: totalMarks === null || totalMarks === undefined ? null : Number(totalMarks),
     p_feedback: feedback ?? '',
     p_publish: Boolean(publish),
     p_rubric: rubric,
@@ -1147,11 +1145,6 @@ export async function studentFetchPracticalWorkspace(assignmentId) {
     }
   }
 
-  let scenario = null;
-  if (assignment.practical_versions?.config_json?.hasScenario) {
-    scenario = await fetchPracticalScenario(assignmentId);
-  }
-
   return {
     assignment,
     activities: activities.data ?? [],
@@ -1161,7 +1154,6 @@ export async function studentFetchPracticalWorkspace(assignmentId) {
     evaluation,
     rubricScores,
     hasResubmissionPermission: (permissions.data ?? []).length > 0,
-    scenario,
   };
 }
 
@@ -1176,18 +1168,11 @@ export async function studentStartAttempt(assignmentId) {
 
 export async function studentSaveResponse({ attemptId, activityId, responseJson }) {
   const client = ensureClient();
-  const { data, error } = await client
-    .from('attempt_responses')
-    .upsert(
-      {
-        attempt_id: attemptId,
-        activity_id: activityId,
-        response_json: responseJson ?? {},
-      },
-      { onConflict: 'attempt_id,activity_id' },
-    )
-    .select()
-    .single();
+  const { data, error } = await client.rpc('save_student_response', {
+    p_attempt_id: attemptId,
+    p_activity_id: activityId,
+    p_response_json: responseJson ?? {},
+  });
   if (error) throw new Error(error.message);
   return data;
 }

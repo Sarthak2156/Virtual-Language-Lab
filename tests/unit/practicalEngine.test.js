@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
   getActivityType,
   gradeObjectiveActivity,
+  isResponseProvided,
   listActivityTypes,
+  listBuilderActivityTypes,
   registerActivityType,
   validatePracticalVersionForPublish,
 } from '../../src/features/practical-engine/activityRegistry.js';
 
 describe('Data-Driven Practical Engine & Activity Registry', () => {
-  it('registers all 6 built-in activity types', () => {
+  it('registers Phase 1 builder types and built-in activity types', () => {
+    const builderTypes = listBuilderActivityTypes().map((t) => t.type);
+    expect(builderTypes).toEqual(['single_choice', 'multiple_choice', 'short_answer', 'long_answer']);
     const types = listActivityTypes().map((t) => t.type);
     expect(types).toEqual(
       expect.arrayContaining([
@@ -25,7 +29,7 @@ describe('Data-Driven Practical Engine & Activity Registry', () => {
   it('validates publish-time rules (non-empty activities, answer keys, marks sum)', () => {
     const baseVersion = { title: 'Practical 99 — Linux Basics', max_marks: 10 };
     expect(validatePracticalVersionForPublish(baseVersion, [])).toContain(
-      'Add at least one activity before publishing.',
+      'Add at least one question before publishing.',
     );
 
     const missingKey = [
@@ -75,6 +79,75 @@ describe('Data-Driven Practical Engine & Activity Registry', () => {
       },
     ];
     expect(validatePracticalVersionForPublish(baseVersion, valid)).toEqual([]);
+
+    // practical_type alignment and rubric criteria validation
+    expect(
+      validatePracticalVersionForPublish({ title: 'Obj', practical_type: 'objective', max_marks: 5 }, [valid[1]]).join(' '),
+    ).toMatch(/cannot contain manual-graded/i);
+    expect(
+      validatePracticalVersionForPublish({ title: 'Rub', practical_type: 'written', max_marks: 5 }, [
+        {
+          sort_order: 1,
+          activity_type: 'long_answer',
+          grading_mode: 'manual',
+          prompt: 'Essay',
+          max_marks: 5,
+          config_json: { rubric: [{ id: 'c1', label: 'Clarity', maxMarks: 6 }] },
+          answer_key_json: null,
+        },
+      ]).join(' '),
+    ).toMatch(/exceeds question max marks/i);
+
+    // isResponseProvided checks for required vs optional validation
+    expect(isResponseProvided({ activity_type: 'single_choice' }, { selectedOptionId: 'a' })).toBe(true);
+    expect(isResponseProvided({ activity_type: 'single_choice' }, { selectedOptionId: '' })).toBe(false);
+    expect(isResponseProvided({ activity_type: 'multiple_choice' }, { selectedOptionIds: ['a', 'b'] })).toBe(true);
+    expect(isResponseProvided({ activity_type: 'multiple_choice' }, { selectedOptionIds: [] })).toBe(false);
+    expect(isResponseProvided({ activity_type: 'short_answer' }, { text: 'Answer' })).toBe(true);
+    expect(isResponseProvided({ activity_type: 'long_answer' }, { text: '   ' })).toBe(false);
+
+    // Blank MCQ options, duplicate option IDs, missing IDs, and invalid answer-key references
+    expect(
+      validatePracticalVersionForPublish({ title: 'Blank Opt', max_marks: 2 }, [
+        {
+          sort_order: 1,
+          activity_type: 'single_choice',
+          grading_mode: 'auto',
+          prompt: 'Q1',
+          max_marks: 2,
+          config_json: { options: [{ id: 'a', text: 'Valid' }, { id: 'b', text: '   ' }] },
+          answer_key_json: { correctOptionId: 'a' },
+        },
+      ]).join(' '),
+    ).toMatch(/cannot have blank option text/i);
+
+    expect(
+      validatePracticalVersionForPublish({ title: 'Dup ID', max_marks: 2 }, [
+        {
+          sort_order: 1,
+          activity_type: 'multiple_choice',
+          grading_mode: 'auto',
+          prompt: 'Q1',
+          max_marks: 2,
+          config_json: { options: [{ id: 'a', text: 'One' }, { id: 'A', text: 'Two' }] },
+          answer_key_json: { correctOptionIds: ['a'] },
+        },
+      ]).join(' '),
+    ).toMatch(/duplicate option IDs/i);
+
+    expect(
+      validatePracticalVersionForPublish({ title: 'Bad Key', max_marks: 2 }, [
+        {
+          sort_order: 1,
+          activity_type: 'multiple_choice',
+          grading_mode: 'auto',
+          prompt: 'Q1',
+          max_marks: 2,
+          config_json: { options: [{ id: 'a', text: 'One' }, { id: 'b', text: 'Two' }] },
+          answer_key_json: { correctOptionIds: ['z'] },
+        },
+      ]).join(' '),
+    ).toMatch(/unknown option/i);
   });
 
   it('deterministically auto-grades objective activities and skips manual ones', () => {

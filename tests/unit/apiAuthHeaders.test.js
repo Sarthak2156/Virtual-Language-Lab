@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetSession, mockRefreshSession, mockInvoke, mockSignInWithPassword, mockSetSession, mockFrom } = vi.hoisted(() => ({
+const { mockGetSession, mockRefreshSession, mockInvoke, mockSignInWithPassword, mockSetSession, mockFrom, mockRpc } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
   mockRefreshSession: vi.fn(),
   mockInvoke: vi.fn(),
   mockSignInWithPassword: vi.fn(),
   mockSetSession: vi.fn(),
   mockFrom: vi.fn(),
+  mockRpc: vi.fn(),
 }));
 
 vi.mock('../../src/lib/supabaseClient.js', () => ({
@@ -22,6 +23,7 @@ vi.mock('../../src/lib/supabaseClient.js', () => ({
       invoke: mockInvoke,
     },
     from: mockFrom,
+    rpc: mockRpc,
   },
 }));
 
@@ -31,6 +33,7 @@ import {
   adminResetPassword,
   completePasswordChange,
   loginWithIdentifier,
+  studentSaveResponse,
 } from '../../src/lib/api.js';
 
 describe('Authenticated Edge Function Invocation Headers', () => {
@@ -167,5 +170,24 @@ describe('Authenticated Edge Function Invocation Headers', () => {
       password: 'Admin@1234',
     });
     expect(result.profile.role).toBe('admin');
+  });
+
+  it('saves student responses via save_student_response RPC without direct attempt_responses table writes', async () => {
+    const savedRow = { id: 'resp-1', attempt_id: 'att-1', activity_id: 'act-1', response_json: { selectedOptionId: 'a' } };
+    mockRpc.mockResolvedValueOnce({ data: savedRow, error: null });
+
+    const res = await studentSaveResponse({
+      attemptId: 'att-1',
+      activityId: 'act-1',
+      responseJson: { selectedOptionId: 'a' },
+    });
+
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(mockRpc).toHaveBeenCalledWith('save_student_response', {
+      p_attempt_id: 'att-1',
+      p_activity_id: 'act-1',
+      p_response_json: { selectedOptionId: 'a' },
+    });
+    expect(res).toEqual(savedRow);
   });
 });
