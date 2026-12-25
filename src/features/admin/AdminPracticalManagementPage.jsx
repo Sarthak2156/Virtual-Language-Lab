@@ -6,12 +6,22 @@ import {
   adminFetchPracticalManagement,
   adminSetAssignmentAvailability,
   adminSetPracticalArchiveStatus,
+  adminUpdateAssignmentDueDate,
 } from '../../lib/api.js';
 import {
   computeAdminProgressRows,
   filterAdminProgressRows,
 } from './adminMetrics.js';
+import { formatDateTime } from '../../lib/validation.js';
 import { Alert, Badge, EmptyState, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
+
+function toDateTimeLocalValue(value) {
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default function AdminPracticalManagementPage() {
   const [data, setData] = useState(null);
@@ -31,8 +41,44 @@ export default function AdminPracticalManagementPage() {
   });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editDueAt, setEditDueAt] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState('');
   const [assignForm, setAssignForm] = useState({ practicalId: '', batchId: '', dueAt: '' });
   const [assigning, setAssigning] = useState(false);
+
+  function openEditDueModal(row) {
+    setEditTarget(row);
+    setEditDueAt(toDateTimeLocalValue(row?.assignment?.due_at));
+    setEditError('');
+    setError('');
+    setSuccess('');
+  }
+
+  async function handleSaveDueDate(e) {
+    e.preventDefault();
+    if (!editTarget?.assignmentId) return;
+    setEditSaving(true);
+    setEditError('');
+    setError('');
+    setSuccess('');
+    try {
+      const dueAtIso = editDueAt.trim() ? new Date(editDueAt).toISOString() : null;
+      await adminUpdateAssignmentDueDate(editTarget.assignmentId, dueAtIso);
+      setSuccess(
+        dueAtIso
+          ? `Due date updated for #${editTarget.practicalNumber} (${editTarget.batchName}).`
+          : `Due date cleared for #${editTarget.practicalNumber} (${editTarget.batchName}).`
+      );
+      setEditTarget(null);
+      await load();
+    } catch (err) {
+      setEditError(err.message || 'Could not update assignment due date.');
+    } finally {
+      setEditSaving(false);
+    }
+  }
 
   async function load() {
     try {
@@ -397,42 +443,67 @@ export default function AdminPracticalManagementPage() {
                         </Badge>
                       </td>
                       <td>
-                        <div className="vll-actions">
-                          <button
-                            type="button"
-                            className={`vll-btn vll-btn-sm ${r.isOpen ? 'vll-btn-secondary' : 'vll-btn-primary'}`}
-                            disabled={busyId === r.assignmentId}
-                            onClick={() => handleToggleAvailability(r)}
-                          >
-                            {r.isOpen ? 'Disable' : 'Enable'}
-                          </button>
-                          <Link
-                            className="vll-btn vll-btn-secondary vll-btn-sm"
-                            to={`/admin/progress/${r.assignmentId}`}
-                          >
-                            View Details
-                          </Link>
-                          <button
-                            type="button"
-                            className="vll-btn vll-btn-secondary vll-btn-sm"
-                            disabled={busyId === r.assignmentId}
-                            onClick={() => handleToggleArchive(r)}
-                          >
-                            {r.isPracticalActive ? 'Archive' : 'Restore'}
-                          </button>
-                          <button
-                            type="button"
-                            className="vll-btn vll-btn-danger vll-btn-sm"
-                            disabled={busyId === r.assignmentId}
-                            onClick={() => {
-                              setDeleteTarget(r);
-                              setDeleteConfirmed(false);
-                              setError('');
-                            }}
-                          >
-                            Delete
-                          </button>
-                        </div>
+                        {(() => {
+                          const hasHistory = (r.totalAttempts ?? 0) > 0 || (r.evaluatedCount ?? 0) > 0;
+                          return (
+                            <>
+                              <div className="vll-actions">
+                                <button
+                                  type="button"
+                                  className="vll-btn vll-btn-secondary vll-btn-sm"
+                                  disabled={busyId === r.assignmentId}
+                                  onClick={() => openEditDueModal(r)}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`vll-btn vll-btn-sm ${r.isOpen ? 'vll-btn-secondary' : 'vll-btn-primary'}`}
+                                  disabled={busyId === r.assignmentId}
+                                  onClick={() => handleToggleAvailability(r)}
+                                >
+                                  {r.isOpen ? 'Disable' : 'Enable'}
+                                </button>
+                                <Link
+                                  className="vll-btn vll-btn-secondary vll-btn-sm"
+                                  to={`/admin/progress/${r.assignmentId}`}
+                                >
+                                  View Details
+                                </Link>
+                                <button
+                                  type="button"
+                                  className="vll-btn vll-btn-secondary vll-btn-sm"
+                                  disabled={busyId === r.assignmentId}
+                                  onClick={() => handleToggleArchive(r)}
+                                >
+                                  {r.isPracticalActive ? 'Archive' : 'Restore'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="vll-btn vll-btn-danger vll-btn-sm"
+                                  disabled={hasHistory || busyId === r.assignmentId}
+                                  title={
+                                    hasHistory
+                                      ? 'Student submission history exists. This assignment cannot be deleted; archive the practical instead.'
+                                      : 'Delete test practical assignment'
+                                  }
+                                  onClick={() => {
+                                    setDeleteTarget(r);
+                                    setDeleteConfirmed(false);
+                                    setError('');
+                                  }}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                              {hasHistory ? (
+                                <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.35rem' }}>
+                                  Student submission history exists. This assignment cannot be deleted; archive the practical instead.
+                                </div>
+                              ) : null}
+                            </>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))}
@@ -463,48 +534,127 @@ export default function AdminPracticalManagementPage() {
                     Submitted: <strong>{r.submittedCount}/{r.totalStudents} ({r.submissionPct}%)</strong> ·
                     Evaluated: <strong>{r.evaluatedCount}</strong> · Pending: <strong>{r.pendingEvaluationCount}</strong>
                   </div>
-                  <div className="vll-actions">
-                    <button
-                      type="button"
-                      className={`vll-btn vll-btn-sm ${r.isOpen ? 'vll-btn-secondary' : 'vll-btn-primary'}`}
-                      disabled={busyId === r.assignmentId}
-                      onClick={() => handleToggleAvailability(r)}
-                    >
-                      {r.isOpen ? 'Disable' : 'Enable'}
-                    </button>
-                    <Link
-                      className="vll-btn vll-btn-secondary vll-btn-sm"
-                      to={`/admin/progress/${r.assignmentId}`}
-                    >
-                      View Details
-                    </Link>
-                    <button
-                      type="button"
-                      className="vll-btn vll-btn-secondary vll-btn-sm"
-                      disabled={busyId === r.assignmentId}
-                      onClick={() => handleToggleArchive(r)}
-                    >
-                      {r.isPracticalActive ? 'Archive' : 'Restore'}
-                    </button>
-                    <button
-                      type="button"
-                      className="vll-btn vll-btn-danger vll-btn-sm"
-                      disabled={busyId === r.assignmentId}
-                      onClick={() => {
-                        setDeleteTarget(r);
-                        setDeleteConfirmed(false);
-                        setError('');
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </div>
+                  {(() => {
+                    const hasHistory = (r.totalAttempts ?? 0) > 0 || (r.evaluatedCount ?? 0) > 0;
+                    return (
+                      <>
+                        <div className="vll-actions">
+                          <button
+                            type="button"
+                            className="vll-btn vll-btn-secondary vll-btn-sm"
+                            disabled={busyId === r.assignmentId}
+                            onClick={() => openEditDueModal(r)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className={`vll-btn vll-btn-sm ${r.isOpen ? 'vll-btn-secondary' : 'vll-btn-primary'}`}
+                            disabled={busyId === r.assignmentId}
+                            onClick={() => handleToggleAvailability(r)}
+                          >
+                            {r.isOpen ? 'Disable' : 'Enable'}
+                          </button>
+                          <Link
+                            className="vll-btn vll-btn-secondary vll-btn-sm"
+                            to={`/admin/progress/${r.assignmentId}`}
+                          >
+                            View Details
+                          </Link>
+                          <button
+                            type="button"
+                            className="vll-btn vll-btn-secondary vll-btn-sm"
+                            disabled={busyId === r.assignmentId}
+                            onClick={() => handleToggleArchive(r)}
+                          >
+                            {r.isPracticalActive ? 'Archive' : 'Restore'}
+                          </button>
+                          <button
+                            type="button"
+                            className="vll-btn vll-btn-danger vll-btn-sm"
+                            disabled={hasHistory || busyId === r.assignmentId}
+                            title={
+                              hasHistory
+                                ? 'Student submission history exists. This assignment cannot be deleted; archive the practical instead.'
+                                : 'Delete test practical assignment'
+                            }
+                            onClick={() => {
+                              setDeleteTarget(r);
+                              setDeleteConfirmed(false);
+                              setError('');
+                            }}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                        {hasHistory ? (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: '0.35rem' }}>
+                            Student submission history exists. This assignment cannot be deleted; archive the practical instead.
+                          </div>
+                        ) : null}
+                      </>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
           </>
         )}
       </div>
+
+      <Modal
+        open={Boolean(editTarget)}
+        title={`Edit Assignment Due Date — #${editTarget?.practicalNumber ?? ''}`}
+        onClose={() => !editSaving && setEditTarget(null)}
+      >
+        <Alert variant="error">{editError}</Alert>
+        <form onSubmit={handleSaveDueDate} className="vll-grid" style={{ gap: '0.85rem' }}>
+          <div style={{ background: 'var(--color-bg-subtle)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
+            <div><strong>Practical:</strong> #{editTarget?.practicalNumber}: {editTarget?.practicalTitle}</div>
+            <div><strong>Subject:</strong> {editTarget?.subjectCode}</div>
+            <div><strong>Batch:</strong> {editTarget?.batchName}</div>
+            <div>
+              <strong>Current Due Date:</strong>{' '}
+              {editTarget?.assignment?.due_at ? formatDateTime(editTarget.assignment.due_at) : 'No due date set'}
+            </div>
+          </div>
+
+          <div className="vll-field">
+            <label htmlFor="edit-assignment-due-at">New Due Date &amp; Time</label>
+            <input
+              id="edit-assignment-due-at"
+              type="datetime-local"
+              value={editDueAt}
+              onChange={(e) => setEditDueAt(e.target.value)}
+              disabled={editSaving}
+            />
+          </div>
+
+          <div className="vll-actions">
+            <button type="submit" className="vll-btn vll-btn-primary" disabled={editSaving}>
+              {editSaving ? 'Saving…' : 'Save'}
+            </button>
+            {editDueAt ? (
+              <button
+                type="button"
+                className="vll-btn vll-btn-secondary"
+                disabled={editSaving}
+                onClick={() => setEditDueAt('')}
+              >
+                Clear Deadline
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="vll-btn vll-btn-secondary"
+              disabled={editSaving}
+              onClick={() => setEditTarget(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         open={Boolean(deleteTarget)}
@@ -522,29 +672,35 @@ export default function AdminPracticalManagementPage() {
 
           {(deleteTarget?.totalAttempts ?? 0) > 0 || (deleteTarget?.evaluatedCount ?? 0) > 0 ? (
             <Alert variant="error">
-              Warning: This practical has {deleteTarget?.totalAttempts} student attempt(s) and {deleteTarget?.evaluatedCount} evaluated record(s). Deleting it permanently removes all associated attempts, responses, evaluations, marks, and feedback. For genuine academic records, use <strong>Archive</strong> instead.
+              Student submission history exists. This assignment cannot be deleted; archive the practical instead.
             </Alert>
           ) : (
-            <Alert variant="warning">
-              Deletion is permanent and cannot be undone. Only delete dummy/test practicals.
-            </Alert>
+            <>
+              <Alert variant="warning">
+                Deletion is permanent and cannot be undone. Only delete dummy/test practicals.
+              </Alert>
+              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
+                <input
+                  type="checkbox"
+                  checked={deleteConfirmed}
+                  onChange={(e) => setDeleteConfirmed(e.target.checked)}
+                  required
+                />
+                <span>I understand this deletion is permanent and wish to remove this test practical data.</span>
+              </label>
+            </>
           )}
-
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
-            <input
-              type="checkbox"
-              checked={deleteConfirmed}
-              onChange={(e) => setDeleteConfirmed(e.target.checked)}
-              required
-            />
-            <span>I understand this deletion is permanent and wish to remove this test practical data.</span>
-          </label>
 
           <div className="vll-actions">
             <button
               type="submit"
               className="vll-btn vll-btn-danger"
-              disabled={!deleteConfirmed || busyId === deleteTarget?.assignmentId}
+              disabled={
+                (deleteTarget?.totalAttempts ?? 0) > 0 ||
+                (deleteTarget?.evaluatedCount ?? 0) > 0 ||
+                !deleteConfirmed ||
+                busyId === deleteTarget?.assignmentId
+              }
             >
               {busyId === deleteTarget?.assignmentId ? 'Deleting…' : 'Permanently Delete'}
             </button>

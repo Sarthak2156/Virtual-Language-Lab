@@ -9,11 +9,13 @@ const {
   mockSetAvailability,
   mockSetArchiveStatus,
   mockDeleteTestPractical,
+  mockUpdateAssignmentDueDate,
 } = vi.hoisted(() => ({
   mockFetchManagement: vi.fn(),
   mockSetAvailability: vi.fn(),
   mockSetArchiveStatus: vi.fn(),
   mockDeleteTestPractical: vi.fn(),
+  mockUpdateAssignmentDueDate: vi.fn(),
 }));
 
 vi.mock('../../src/lib/api.js', () => ({
@@ -21,6 +23,7 @@ vi.mock('../../src/lib/api.js', () => ({
   adminSetAssignmentAvailability: mockSetAvailability,
   adminSetPracticalArchiveStatus: mockSetArchiveStatus,
   adminDeleteTestPractical: mockDeleteTestPractical,
+  adminUpdateAssignmentDueDate: mockUpdateAssignmentDueDate,
 }));
 
 import AdminPracticalManagementPage from '../../src/features/admin/AdminPracticalManagementPage.jsx';
@@ -127,5 +130,86 @@ describe('Admin Practical Management, Archive, Delete & Academic Progress UI', (
     await waitFor(() => expect(screen.getByText('Academic Progress')).toBeInTheDocument());
     expect(screen.getAllByText('Listening Lab').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Archived Lab').length).toBeGreaterThan(0);
+  });
+
+  it('edits and clears an assignment due date via adminUpdateAssignmentDueDate', async () => {
+    const user = userEvent.setup();
+    mockFetchManagement.mockResolvedValue({
+      ...SAMPLE_PAYLOAD,
+      assignments: [
+        {
+          id: 'a1',
+          practical_id: 'p1',
+          practical_version_id: 'pv1',
+          batch_id: 'b1',
+          is_open: true,
+          due_at: '2026-12-30T10:30:00.000Z',
+        },
+      ],
+    });
+    mockUpdateAssignmentDueDate.mockResolvedValue({ id: 'a1', due_at: '2027-01-15T14:00:00.000Z' });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/practicals']}>
+        <Routes>
+          <Route path="/admin/practicals" element={<AdminPracticalManagementPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Practical & Assignment Management')).toBeInTheDocument());
+
+    await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const input = screen.getByLabelText(/New Due Date/i);
+    await user.clear(input);
+    await user.type(input, '2027-01-15T14:00');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(mockUpdateAssignmentDueDate).toHaveBeenCalledWith(
+        'a1',
+        new Date('2027-01-15T14:00').toISOString(),
+      ),
+    );
+
+    // Reopen and clear deadline
+    await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    await user.click(screen.getByRole('button', { name: 'Clear Deadline' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockUpdateAssignmentDueDate).toHaveBeenCalledWith('a1', null));
+  });
+
+  it('disables Delete and explains why when student submission history exists', async () => {
+    mockFetchManagement.mockResolvedValue({
+      ...SAMPLE_PAYLOAD,
+      assignments: [
+        { id: 'a1', practical_id: 'p1', practical_version_id: 'pv1', batch_id: 'b1', is_open: true, due_at: null },
+      ],
+      attempts: [
+        { id: 'att1', practical_assignment_id: 'a1', status: 'submitted' },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/practicals']}>
+        <Routes>
+          <Route path="/admin/practicals" element={<AdminPracticalManagementPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Practical & Assignment Management')).toBeInTheDocument());
+
+    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
+    expect(deleteButtons.length).toBeGreaterThan(0);
+    for (const btn of deleteButtons) {
+      expect(btn).toBeDisabled();
+    }
+    expect(
+      screen.getAllByText(
+        'Student submission history exists. This assignment cannot be deleted; archive the practical instead.',
+      ).length,
+    ).toBeGreaterThan(0);
   });
 });

@@ -755,7 +755,19 @@ export async function adminSetAssignmentAvailability(assignmentId, isOpen) {
   if (error) throw new Error(error.message);
   return data;
 }
+export async function adminUpdateAssignmentDueDate(assignmentId, dueAt) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc(
+    'admin_update_practical_assignment_due_date',
+    {
+      p_assignment_id: assignmentId,
+      p_due_at: dueAt || null,
+    }
+  );
 
+  if (error) throw new Error(error.message);
+  return data;
+}
 export async function adminSetPracticalArchiveStatus(practicalId, isActive) {
   const client = ensureClient();
   const { data, error } = await client.rpc('set_practical_archive_status', {

@@ -102,17 +102,27 @@ export function createAdminDeleteUserHandler(deps: AdminDeleteUserDeps) {
       }
 
       // Remove Supabase Auth user after DB profile removal
-      const { error: authDelErr } = await adminClient.auth.admin.deleteUser(targetUserId);
-      if (authDelErr) {
-        return jsonResponse(
-          {
-            error: 'User profile was removed, but Auth account removal failed. Retry cleanup in Supabase Auth.',
-            cleanupSummary,
-          },
-          500,
-          corsHeaders,
-        );
-      }
+const { error: authDelErr } = await adminClient.auth.admin.deleteUser(targetUserId);
+
+if (authDelErr) {
+  console.error('admin-delete-user Auth deletion failed:', {
+    targetUserId,
+    code: authDelErr.code,
+    message: authDelErr.message,
+    status: authDelErr.status,
+  });
+
+  return jsonResponse(
+    {
+      error: 'Profile cleanup succeeded, but Auth account deletion failed.',
+      authError: authDelErr.message,
+      authCode: authDelErr.code,
+      cleanupSummary,
+    },
+    500,
+    corsHeaders,
+  );
+}
 
       return jsonResponse({ deleted: true, userId: targetUserId, cleanupSummary }, 200, corsHeaders);
     } catch {
