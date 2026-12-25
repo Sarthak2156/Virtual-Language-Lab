@@ -25,6 +25,9 @@ vi.mock('../../src/lib/api.js', async () => {
     adminReorderActivities: vi.fn(),
     adminPublishVersion: vi.fn(),
     adminCloneVersion: vi.fn(),
+    adminDeleteUnassignedDraftPractical: vi.fn(),
+    adminDeleteDraftVersion: vi.fn(),
+    adminSetPracticalArchiveStatus: vi.fn(),
   };
 });
 
@@ -255,12 +258,159 @@ describe('Phase 3: Admin Practical Builder UI & Navigation', () => {
     });
     confirmSpy.mockRestore();
 
-    // Published version is immutable and offers Clone to New Draft
+    // Published version is immutable, shows Assign to Batch link, and offers Clone to New Draft
     await screen.findByText(/Existing student attempts stay pinned to this version/i);
     expect(screen.queryByRole('button', { name: 'Save Draft' })).not.toBeInTheDocument();
+    const assignLink = screen.getByRole('link', { name: 'Assign to Batch' });
+    expect(assignLink).toHaveAttribute('href', '/admin/practicals');
     fireEvent.click(screen.getByRole('button', { name: 'Clone to New Draft' }));
     await waitFor(() => {
       expect(api.adminCloneVersion).toHaveBeenCalledWith('ver-1');
     });
+  });
+
+  it('supports builder list search/filters, archive/restore, safe unassigned draft deletion, and option ID collision prevention', async () => {
+    mockUseAuth.mockReturnValue({
+      isLoading: false,
+      logout: vi.fn(),
+      profile: {
+        id: 'adm-1',
+        role: 'admin',
+        full_name: 'Admin User',
+        is_active: true,
+        must_change_password: false,
+        profile_completed: true,
+      },
+    });
+
+    const subjects = [
+      { id: 'sub-1', code: 'TC101', name: 'Technical Communication', is_active: true },
+      { id: 'sub-2', code: 'PC102', name: 'Presentation Skills', is_active: true },
+    ];
+    const practicals = [
+      { id: 'p-draft', subject_id: 'sub-1', number: 1, title: 'Unassigned Draft Lab', is_active: true, subjects: subjects[0] },
+      { id: 'p-pub', subject_id: 'sub-2', number: 2, title: 'Published Assigned Lab', is_active: true, subjects: subjects[1] },
+      { id: 'p-arch', subject_id: 'sub-1', number: 3, title: 'Old Archived Lab', is_active: false, subjects: subjects[0] },
+    ];
+    const versions = [
+      { id: 'v-draft', practical_id: 'p-draft', version_number: 1, status: 'draft', practical_type: 'mixed', max_marks: 10 },
+      { id: 'v-pub', practical_id: 'p-pub', version_number: 1, status: 'published', practical_type: 'objective', max_marks: 10 },
+      { id: 'v-arch', practical_id: 'p-arch', version_number: 1, status: 'published', practical_type: 'written', max_marks: 10 },
+    ];
+    const assignments = [
+      { id: 'asg-1', practical_id: 'p-pub', practical_version_id: 'v-pub', batch_id: 'b1' },
+    ];
+
+    api.adminFetchPracticals.mockResolvedValue({ practicals, versions, subjects, assignments });
+    api.adminSetPracticalArchiveStatus.mockResolvedValue({ ...practicals[0], is_active: false });
+    api.adminDeleteUnassignedDraftPractical.mockResolvedValue({ deleted: true, practical_id: 'p-draft' });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/builder']}>
+        <Routes>
+          <Route path="/admin/builder" element={<AdminPracticalBuilderPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findAllByText(/#1: Unassigned Draft Lab/i);
+    expect(screen.getAllByText(/#2: Published Assigned Lab/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/#3: Old Archived Lab/i)).not.toBeInTheDocument();
+
+    // Filter by search
+    fireEvent.change(screen.getByLabelText(/Search Practical/i), { target: { value: 'Unassigned' } });
+    expect(screen.getAllByText(/#1: Unassigned Draft Lab/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/#2: Published Assigned Lab/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Search Practical/i), { target: { value: '' } });
+
+    // Published Assigned Lab has Delete Draft disabled; Unassigned Draft Lab has it enabled
+    const deleteDraftBtns = screen.getAllByRole('button', { name: 'Delete Draft' });
+    expect(deleteDraftBtns.some((b) => !b.disabled)).toBe(true);
+    expect(deleteDraftBtns.some((b) => b.disabled)).toBe(true);
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(deleteDraftBtns.find((b) => !b.disabled));
+    await waitFor(() => {
+      expect(api.adminDeleteUnassignedDraftPractical).toHaveBeenCalledWith('p-draft');
+    });
+
+    // Archive active practical
+    fireEvent.click(screen.getAllByRole('button', { name: 'Archive' })[0]);
+    await waitFor(() => {
+      expect(api.adminSetPracticalArchiveStatus).toHaveBeenCalledWith('p-draft', false);
+    });
+    confirmSpy.mockRestore();
+  });
+
+  it('prevents MCQ option ID collisions, clears removed correct answer, and surfaces atomic creation errors', async () => {
+    mockUseAuth.mockReturnValue({
+      isLoading: false,
+      logout: vi.fn(),
+      profile: {
+        id: 'adm-1',
+        role: 'admin',
+        full_name: 'Admin User',
+        is_active: true,
+        must_change_password: false,
+        profile_completed: true,
+      },
+    });
+
+    const draftVersion = {
+      id: 'ver-1',
+      practical_id: 'prac-1',
+      version_number: 1,
+      status: 'draft',
+      title: 'MCQ Lab',
+      practical_type: 'objective',
+      max_marks: 1,
+      description: '',
+      instructions: '',
+    };
+    api.adminFetchPracticals.mockResolvedValue({
+      practicals: [
+        {
+          id: 'prac-1',
+          subject_id: 'sub-1',
+          number: 1,
+          title: 'MCQ Lab',
+          is_active: true,
+          subjects: { code: 'TC101', name: 'Technical Communication' },
+        },
+      ],
+      versions: [draftVersion],
+      subjects: [{ id: 'sub-1', code: 'TC101', name: 'Technical Communication', is_active: true }],
+      assignments: [],
+    });
+    api.adminFetchVersionActivities.mockResolvedValue([]);
+    api.adminSaveActivity.mockResolvedValue({ id: 'q-1' });
+
+    render(
+      <MemoryRouter initialEntries={['/admin/builder/prac-1']}>
+        <Routes>
+          <Route path="/admin/builder/:practicalId" element={<AdminPracticalBuilderPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/Questions \(0\)/i);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Question' }));
+    fireEvent.change(screen.getByLabelText(/Question Text/i), { target: { value: 'Choose wisely' } });
+
+    // Add option C -> options are a, b, c
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Option' }));
+    fireEvent.change(screen.getByPlaceholderText('Option A text'), { target: { value: 'Opt A' } });
+    fireEvent.change(screen.getByPlaceholderText('Option B text'), { target: { value: 'Opt B' } });
+    fireEvent.change(screen.getByPlaceholderText('Option C text'), { target: { value: 'Opt C' } });
+
+    // Remove option A (currently marked correct!) -> clears correctOptionId and shows feedback
+    const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+    fireEvent.click(removeButtons[0]);
+    await screen.findAllByText(/Selected correct answer was removed/i);
+
+    // Add another option -> must get 'a' (not duplicate 'c')
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Option' }));
+    expect(screen.getByPlaceholderText('Option A text')).toBeInTheDocument();
+    expect(screen.getAllByPlaceholderText('Option C text')).toHaveLength(1);
   });
 });

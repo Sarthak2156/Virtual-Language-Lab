@@ -547,29 +547,17 @@ export async function adminFetchVersionActivities(versionId) {
 
 export async function adminCreatePracticalWithDraft({ subjectId, number, title, description, instructions, practicalType, maxMarks }) {
   const client = ensureClient();
-  const { data: practical, error: pErr } = await client
-    .from('practicals')
-    .insert({ subject_id: subjectId, number: Number(number), title: title.trim() })
-    .select()
-    .single();
-  if (pErr) throw new Error(pErr.message);
-
-  const { data: version, error: vErr } = await client
-    .from('practical_versions')
-    .insert({
-      practical_id: practical.id,
-      version_number: 1,
-      status: 'draft',
-      title: title.trim(),
-      description: description ?? '',
-      instructions: instructions ?? '',
-      practical_type: practicalType,
-      max_marks: Number(maxMarks),
-    })
-    .select()
-    .single();
-  if (vErr) throw new Error(vErr.message);
-  return { practical, version };
+  const { data, error } = await client.rpc('create_practical_with_draft', {
+    p_subject_id: subjectId,
+    p_number: Number(number),
+    p_title: title.trim(),
+    p_description: description ?? '',
+    p_instructions: instructions ?? '',
+    p_practical_type: practicalType,
+    p_max_marks: Number(maxMarks),
+  });
+  if (error) throw new Error(error.message);
+  return data;
 }
 
 export async function adminUpdateDraftVersion(versionId, updates) {
@@ -654,23 +642,33 @@ export async function adminCloneVersion(versionId) {
   return data;
 }
 
+export async function adminDeleteUnassignedDraftPractical(practicalId) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('delete_unassigned_draft_practical', {
+    p_practical_id: practicalId,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function adminDeleteDraftVersion(versionId) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('delete_draft_practical_version', {
+    p_version_id: versionId,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
 export async function adminAssignPractical({ practicalId, versionId, batchId, subjectId, dueAt }) {
   const client = ensureClient();
-  const { data, error } = await client
-    .from('practical_assignments')
-    .upsert(
-      {
-        practical_id: practicalId,
-        practical_version_id: versionId,
-        batch_id: batchId,
-        subject_id: subjectId,
-        due_at: dueAt || null,
-        is_open: true,
-      },
-      { onConflict: 'practical_id,batch_id' },
-    )
-    .select()
-    .single();
+  const { data, error } = await client.rpc('assign_practical_to_batch', {
+    p_practical_id: practicalId,
+    p_version_id: versionId,
+    p_batch_id: batchId,
+    p_subject_id: subjectId,
+    p_due_at: dueAt || null,
+  });
   if (error) throw new Error(error.message);
   return data;
 }

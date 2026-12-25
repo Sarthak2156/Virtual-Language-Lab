@@ -21,6 +21,23 @@ export function listActivityTypes() {
   return Array.from(registry.values());
 }
 
+export function nextAvailableOptionId(options = []) {
+  const used = new Set(
+    (Array.isArray(options) ? options : [])
+      .map((o) => String(o?.id ?? '').trim().toLowerCase())
+      .filter(Boolean),
+  );
+  for (let code = 97; code <= 122; code += 1) {
+    const candidate = String.fromCharCode(code);
+    if (!used.has(candidate)) return candidate;
+  }
+  let idx = 1;
+  while (used.has(`opt${idx}`)) {
+    idx += 1;
+  }
+  return `opt${idx}`;
+}
+
 export function listBuilderActivityTypes() {
   return Array.from(registry.values()).filter((def) => def.builderEnabled !== false);
 }

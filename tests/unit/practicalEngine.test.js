@@ -5,6 +5,7 @@ import {
   isResponseProvided,
   listActivityTypes,
   listBuilderActivityTypes,
+  nextAvailableOptionId,
   registerActivityType,
   validatePracticalVersionForPublish,
 } from '../../src/features/practical-engine/activityRegistry.js';
@@ -209,5 +210,15 @@ describe('Data-Driven Practical Engine & Activity Registry', () => {
         { selectedOptionId: 'a' },
       ),
     ).toEqual({ isCorrect: true, autoMarks: 1 });
+  });
+
+  it('allocates unique option IDs without collisions when options are removed and added', () => {
+    expect(nextAvailableOptionId([{ id: 'a' }, { id: 'b' }, { id: 'c' }])).toBe('d');
+    // Removing 'b' leaves ['a', 'c']; next ID must NOT collide with 'c'
+    expect(nextAvailableOptionId([{ id: 'a' }, { id: 'c' }])).toBe('b');
+    // If a..z are all used, falls back to opt1, opt2, ...
+    const alphabet = Array.from({ length: 26 }, (_, i) => ({ id: String.fromCharCode(97 + i) }));
+    expect(nextAvailableOptionId(alphabet)).toBe('opt1');
+    expect(nextAvailableOptionId([...alphabet, { id: 'opt1' }])).toBe('opt2');
   });
 });

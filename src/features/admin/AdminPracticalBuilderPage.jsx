@@ -4,16 +4,20 @@ import {
   adminCloneVersion,
   adminCreatePracticalWithDraft,
   adminDeleteActivity,
+  adminDeleteDraftVersion,
+  adminDeleteUnassignedDraftPractical,
   adminFetchPracticals,
   adminFetchVersionActivities,
   adminPublishVersion,
   adminReorderActivities,
   adminSaveActivity,
+  adminSetPracticalArchiveStatus,
   adminUpdateDraftVersion,
 } from '../../lib/api.js';
 import {
   getActivityType,
   listBuilderActivityTypes,
+  nextAvailableOptionId,
   validateActivityForPublish,
   validatePracticalVersionForPublish,
 } from '../practical-engine/activityRegistry.js';
@@ -82,7 +86,7 @@ export default function AdminPracticalBuilderPage() {
   const { practicalId } = useParams();
   const navigate = useNavigate();
 
-  const [state, setState] = useState({ practicals: [], versions: [], subjects: [] });
+  const [state, setState] = useState({ practicals: [], versions: [], subjects: [], assignments: [] });
   const [selectedVersionId, setSelectedVersionId] = useState('');
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -90,6 +94,12 @@ export default function AdminPracticalBuilderPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [validationErrors, setValidationErrors] = useState([]);
+  const [listFilters, setListFilters] = useState({
+    search: '',
+    subjectId: '',
+    versionState: '',
+    archiveStatus: 'active',
+  });
 
   // Create Practical Modal
   const [createOpen, setCreateOpen] = useState(false);
@@ -128,6 +138,7 @@ export default function AdminPracticalBuilderPage() {
         practicals: res.practicals ?? [],
         versions: res.versions ?? [],
         subjects: res.subjects ?? [],
+        assignments: res.assignments ?? [],
       });
 
       if (practicalId) {
@@ -267,6 +278,83 @@ export default function AdminPracticalBuilderPage() {
     }
   }
 
+  async function handleTogglePracticalArchive(practical) {
+    const nextActive = practical.is_active === false;
+    const actionLabel = nextActive ? 'Restore' : 'Archive';
+    if (
+      !window.confirm(
+        `${actionLabel} Practical #${practical.number}: "${practical.title}"?`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminSetPracticalArchiveStatus(practical.id, nextActive);
+      setSuccess(
+        nextActive
+          ? `Restored Practical #${practical.number}: ${practical.title}.`
+          : `Archived Practical #${practical.number}: ${practical.title}.`,
+      );
+      await loadAll(selectedVersionId);
+    } catch (err) {
+      setError(err.message || `Could not ${actionLabel.toLowerCase()} practical.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteUnassignedPractical(practical) {
+    if (
+      !window.confirm(
+        `Permanently delete unassigned draft Practical #${practical.number}: "${practical.title}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteUnassignedDraftPractical(practical.id);
+      setSuccess(`Deleted unassigned draft Practical #${practical.number}: ${practical.title}.`);
+      if (practicalId === practical.id) {
+        navigate('/admin/builder');
+      } else {
+        await loadAll();
+      }
+    } catch (err) {
+      setError(err.message || 'Could not delete unassigned draft practical.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteDraftVersion(version) {
+    if (!version || version.status !== 'draft') return;
+    if (
+      !window.confirm(
+        `Delete draft v${version.version_number}? Published versions and student history will not be affected.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteDraftVersion(version.id);
+      setSuccess(`Deleted draft v${version.version_number}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || 'Could not delete draft version.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSaveVersionMetadata(e) {
     e.preventDefault();
     if (!currentVersion || !isDraft) return;
@@ -300,6 +388,83 @@ export default function AdminPracticalBuilderPage() {
     }
   }
 
+  async function handleTogglePracticalArchive(practical) {
+    const nextActive = practical.is_active === false;
+    const actionLabel = nextActive ? 'Restore' : 'Archive';
+    if (
+      !window.confirm(
+        `${actionLabel} Practical #${practical.number}: "${practical.title}"?`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminSetPracticalArchiveStatus(practical.id, nextActive);
+      setSuccess(
+        nextActive
+          ? `Restored Practical #${practical.number}: ${practical.title}.`
+          : `Archived Practical #${practical.number}: ${practical.title}.`,
+      );
+      await loadAll(selectedVersionId);
+    } catch (err) {
+      setError(err.message || `Could not ${actionLabel.toLowerCase()} practical.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteUnassignedPractical(practical) {
+    if (
+      !window.confirm(
+        `Permanently delete unassigned draft Practical #${practical.number}: "${practical.title}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteUnassignedDraftPractical(practical.id);
+      setSuccess(`Deleted unassigned draft Practical #${practical.number}: ${practical.title}.`);
+      if (practicalId === practical.id) {
+        navigate('/admin/builder');
+      } else {
+        await loadAll();
+      }
+    } catch (err) {
+      setError(err.message || 'Could not delete unassigned draft practical.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteDraftVersion(version) {
+    if (!version || version.status !== 'draft') return;
+    if (
+      !window.confirm(
+        `Delete draft v${version.version_number}? Published versions and student history will not be affected.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteDraftVersion(version.id);
+      setSuccess(`Deleted draft v${version.version_number}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || 'Could not delete draft version.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleCloneVersion(versionId) {
     setError('');
     setSuccess('');
@@ -314,6 +479,83 @@ export default function AdminPracticalBuilderPage() {
       }
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTogglePracticalArchive(practical) {
+    const nextActive = practical.is_active === false;
+    const actionLabel = nextActive ? 'Restore' : 'Archive';
+    if (
+      !window.confirm(
+        `${actionLabel} Practical #${practical.number}: "${practical.title}"?`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminSetPracticalArchiveStatus(practical.id, nextActive);
+      setSuccess(
+        nextActive
+          ? `Restored Practical #${practical.number}: ${practical.title}.`
+          : `Archived Practical #${practical.number}: ${practical.title}.`,
+      );
+      await loadAll(selectedVersionId);
+    } catch (err) {
+      setError(err.message || `Could not ${actionLabel.toLowerCase()} practical.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteUnassignedPractical(practical) {
+    if (
+      !window.confirm(
+        `Permanently delete unassigned draft Practical #${practical.number}: "${practical.title}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteUnassignedDraftPractical(practical.id);
+      setSuccess(`Deleted unassigned draft Practical #${practical.number}: ${practical.title}.`);
+      if (practicalId === practical.id) {
+        navigate('/admin/builder');
+      } else {
+        await loadAll();
+      }
+    } catch (err) {
+      setError(err.message || 'Could not delete unassigned draft practical.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteDraftVersion(version) {
+    if (!version || version.status !== 'draft') return;
+    if (
+      !window.confirm(
+        `Delete draft v${version.version_number}? Published versions and student history will not be affected.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteDraftVersion(version.id);
+      setSuccess(`Deleted draft v${version.version_number}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || 'Could not delete draft version.');
     } finally {
       setBusy(false);
     }
@@ -407,6 +649,83 @@ export default function AdminPracticalBuilderPage() {
     }
   }
 
+  async function handleTogglePracticalArchive(practical) {
+    const nextActive = practical.is_active === false;
+    const actionLabel = nextActive ? 'Restore' : 'Archive';
+    if (
+      !window.confirm(
+        `${actionLabel} Practical #${practical.number}: "${practical.title}"?`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminSetPracticalArchiveStatus(practical.id, nextActive);
+      setSuccess(
+        nextActive
+          ? `Restored Practical #${practical.number}: ${practical.title}.`
+          : `Archived Practical #${practical.number}: ${practical.title}.`,
+      );
+      await loadAll(selectedVersionId);
+    } catch (err) {
+      setError(err.message || `Could not ${actionLabel.toLowerCase()} practical.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteUnassignedPractical(practical) {
+    if (
+      !window.confirm(
+        `Permanently delete unassigned draft Practical #${practical.number}: "${practical.title}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteUnassignedDraftPractical(practical.id);
+      setSuccess(`Deleted unassigned draft Practical #${practical.number}: ${practical.title}.`);
+      if (practicalId === practical.id) {
+        navigate('/admin/builder');
+      } else {
+        await loadAll();
+      }
+    } catch (err) {
+      setError(err.message || 'Could not delete unassigned draft practical.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteDraftVersion(version) {
+    if (!version || version.status !== 'draft') return;
+    if (
+      !window.confirm(
+        `Delete draft v${version.version_number}? Published versions and student history will not be affected.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteDraftVersion(version.id);
+      setSuccess(`Deleted draft v${version.version_number}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || 'Could not delete draft version.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleDeleteQuestion(act) {
     if (!currentVersion || !isDraft) return;
     if (!window.confirm(`Delete Question #${act.sort_order}? Remaining questions will be renumbered.`)) {
@@ -430,6 +749,83 @@ export default function AdminPracticalBuilderPage() {
     }
   }
 
+  async function handleTogglePracticalArchive(practical) {
+    const nextActive = practical.is_active === false;
+    const actionLabel = nextActive ? 'Restore' : 'Archive';
+    if (
+      !window.confirm(
+        `${actionLabel} Practical #${practical.number}: "${practical.title}"?`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminSetPracticalArchiveStatus(practical.id, nextActive);
+      setSuccess(
+        nextActive
+          ? `Restored Practical #${practical.number}: ${practical.title}.`
+          : `Archived Practical #${practical.number}: ${practical.title}.`,
+      );
+      await loadAll(selectedVersionId);
+    } catch (err) {
+      setError(err.message || `Could not ${actionLabel.toLowerCase()} practical.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteUnassignedPractical(practical) {
+    if (
+      !window.confirm(
+        `Permanently delete unassigned draft Practical #${practical.number}: "${practical.title}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteUnassignedDraftPractical(practical.id);
+      setSuccess(`Deleted unassigned draft Practical #${practical.number}: ${practical.title}.`);
+      if (practicalId === practical.id) {
+        navigate('/admin/builder');
+      } else {
+        await loadAll();
+      }
+    } catch (err) {
+      setError(err.message || 'Could not delete unassigned draft practical.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteDraftVersion(version) {
+    if (!version || version.status !== 'draft') return;
+    if (
+      !window.confirm(
+        `Delete draft v${version.version_number}? Published versions and student history will not be affected.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteDraftVersion(version.id);
+      setSuccess(`Deleted draft v${version.version_number}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || 'Could not delete draft version.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleMoveQuestion(index, delta) {
     if (!currentVersion || !isDraft) return;
     const targetIdx = index + delta;
@@ -445,6 +841,83 @@ export default function AdminPracticalBuilderPage() {
       await loadAll(currentVersion.id);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTogglePracticalArchive(practical) {
+    const nextActive = practical.is_active === false;
+    const actionLabel = nextActive ? 'Restore' : 'Archive';
+    if (
+      !window.confirm(
+        `${actionLabel} Practical #${practical.number}: "${practical.title}"?`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminSetPracticalArchiveStatus(practical.id, nextActive);
+      setSuccess(
+        nextActive
+          ? `Restored Practical #${practical.number}: ${practical.title}.`
+          : `Archived Practical #${practical.number}: ${practical.title}.`,
+      );
+      await loadAll(selectedVersionId);
+    } catch (err) {
+      setError(err.message || `Could not ${actionLabel.toLowerCase()} practical.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteUnassignedPractical(practical) {
+    if (
+      !window.confirm(
+        `Permanently delete unassigned draft Practical #${practical.number}: "${practical.title}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteUnassignedDraftPractical(practical.id);
+      setSuccess(`Deleted unassigned draft Practical #${practical.number}: ${practical.title}.`);
+      if (practicalId === practical.id) {
+        navigate('/admin/builder');
+      } else {
+        await loadAll();
+      }
+    } catch (err) {
+      setError(err.message || 'Could not delete unassigned draft practical.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteDraftVersion(version) {
+    if (!version || version.status !== 'draft') return;
+    if (
+      !window.confirm(
+        `Delete draft v${version.version_number}? Published versions and student history will not be affected.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteDraftVersion(version.id);
+      setSuccess(`Deleted draft v${version.version_number}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || 'Could not delete draft version.');
     } finally {
       setBusy(false);
     }
@@ -496,6 +969,83 @@ export default function AdminPracticalBuilderPage() {
     }
   }
 
+  async function handleTogglePracticalArchive(practical) {
+    const nextActive = practical.is_active === false;
+    const actionLabel = nextActive ? 'Restore' : 'Archive';
+    if (
+      !window.confirm(
+        `${actionLabel} Practical #${practical.number}: "${practical.title}"?`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminSetPracticalArchiveStatus(practical.id, nextActive);
+      setSuccess(
+        nextActive
+          ? `Restored Practical #${practical.number}: ${practical.title}.`
+          : `Archived Practical #${practical.number}: ${practical.title}.`,
+      );
+      await loadAll(selectedVersionId);
+    } catch (err) {
+      setError(err.message || `Could not ${actionLabel.toLowerCase()} practical.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteUnassignedPractical(practical) {
+    if (
+      !window.confirm(
+        `Permanently delete unassigned draft Practical #${practical.number}: "${practical.title}"? This cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteUnassignedDraftPractical(practical.id);
+      setSuccess(`Deleted unassigned draft Practical #${practical.number}: ${practical.title}.`);
+      if (practicalId === practical.id) {
+        navigate('/admin/builder');
+      } else {
+        await loadAll();
+      }
+    } catch (err) {
+      setError(err.message || 'Could not delete unassigned draft practical.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteDraftVersion(version) {
+    if (!version || version.status !== 'draft') return;
+    if (
+      !window.confirm(
+        `Delete draft v${version.version_number}? Published versions and student history will not be affected.`,
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setSuccess('');
+    setBusy(true);
+    try {
+      await adminDeleteDraftVersion(version.id);
+      setSuccess(`Deleted draft v${version.version_number}.`);
+      await loadAll();
+    } catch (err) {
+      setError(err.message || 'Could not delete draft version.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) return <LoadingState message="Loading Practical Builder…" />;
 
   // --------------------------------------------------------------------------
@@ -533,7 +1083,7 @@ export default function AdminPracticalBuilderPage() {
               >
                 {previewMode ? 'Back to Editor' : 'Preview as Student'}
               </button>
-              {currentVersion && !isDraft && (
+              {currentVersion && !isDraft && !practicalVersions.some((v) => v.status === 'draft') && (
                 <button
                   type="button"
                   className="vll-btn vll-btn-primary vll-btn-sm"
@@ -542,6 +1092,11 @@ export default function AdminPracticalBuilderPage() {
                 >
                   Clone to New Draft
                 </button>
+              )}
+              {practicalVersions.some((v) => v.status === 'published') && (
+                <Link to="/admin/practicals" className="vll-btn vll-btn-primary vll-btn-sm">
+                  Assign to Batch
+                </Link>
               )}
             </>
           }
@@ -710,6 +1265,16 @@ export default function AdminPracticalBuilderPage() {
                     >
                       Publish Version
                     </button>
+                    {practicalVersions.length > 1 && (
+                      <button
+                        type="button"
+                        className="vll-btn vll-btn-danger"
+                        disabled={busy}
+                        onClick={() => handleDeleteDraftVersion(currentVersion)}
+                      >
+                        Delete Draft Version
+                      </button>
+                    )}
                   </div>
                 )}
               </form>
@@ -915,7 +1480,7 @@ export default function AdminPracticalBuilderPage() {
                     type="button"
                     className="vll-btn vll-btn-secondary vll-btn-sm"
                     onClick={() => {
-                      const nextId = String.fromCharCode(97 + qDraft.options.length);
+                      const nextId = nextAvailableOptionId(qDraft.options);
                       setQDraft((prev) => ({
                         ...prev,
                         options: [...prev.options, { id: nextId, text: '' }],
@@ -968,10 +1533,22 @@ export default function AdminPracticalBuilderPage() {
                           className="vll-btn vll-btn-danger vll-btn-sm"
                           onClick={() => {
                             const filtered = qDraft.options.filter((_, i) => i !== idx);
+                            const nextCorrectIds = qDraft.correctOptionIds.filter((id) => id !== optId);
+                            const removedSingleCorrect =
+                              qDraft.activity_type === 'single_choice' && qDraft.correctOptionId === optId;
+                            const removedLastMultiCorrect =
+                              qDraft.activity_type === 'multiple_choice' &&
+                              qDraft.correctOptionIds.includes(optId) &&
+                              nextCorrectIds.length === 0;
+
+                            if (removedSingleCorrect || removedLastMultiCorrect) {
+                              setError('Selected correct answer was removed. Please choose a new correct option before saving.');
+                            }
                             setQDraft({
                               ...qDraft,
                               options: filtered,
-                              correctOptionIds: qDraft.correctOptionIds.filter((id) => id !== optId),
+                              correctOptionId: removedSingleCorrect ? '' : qDraft.correctOptionId,
+                              correctOptionIds: nextCorrectIds,
                             });
                           }}
                         >
@@ -1094,6 +1671,28 @@ export default function AdminPracticalBuilderPage() {
   // --------------------------------------------------------------------------
   // PRACTICAL LIST VIEW (/admin/builder)
   // --------------------------------------------------------------------------
+  const filteredPracticals = state.practicals.filter((p) => {
+    if (listFilters.archiveStatus === 'active' && p.is_active === false) return false;
+    if (listFilters.archiveStatus === 'archived' && p.is_active !== false) return false;
+    if (listFilters.subjectId && p.subject_id !== listFilters.subjectId) return false;
+
+    const pVersions = state.versions.filter((v) => v.practical_id === p.id);
+    if (listFilters.versionState === 'draft' && !pVersions.some((v) => v.status === 'draft')) {
+      return false;
+    }
+    if (listFilters.versionState === 'published' && !pVersions.some((v) => v.status === 'published')) {
+      return false;
+    }
+
+    const q = listFilters.search.trim().toLowerCase();
+    if (q) {
+      const matchesTitle = String(p.title ?? '').toLowerCase().includes(q);
+      const matchesNum = String(p.number ?? '').toLowerCase().includes(q) || `#${p.number}`.includes(q);
+      if (!matchesTitle && !matchesNum) return false;
+    }
+    return true;
+  });
+
   return (
     <div>
       <PageHeader
@@ -1116,9 +1715,70 @@ export default function AdminPracticalBuilderPage() {
       <Alert variant="error">{error}</Alert>
       <Alert variant="success">{success}</Alert>
 
+      <div className="vll-card" style={{ marginBottom: '1rem' }}>
+        <div className="vll-form-grid">
+          <div className="vll-field">
+            <label htmlFor="pb-search">Search Practical</label>
+            <input
+              id="pb-search"
+              className="vll-input"
+              placeholder="Title or #number…"
+              value={listFilters.search}
+              onChange={(e) => setListFilters((f) => ({ ...f, search: e.target.value }))}
+            />
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pb-filter-subject">Subject</label>
+            <select
+              id="pb-filter-subject"
+              className="vll-select"
+              value={listFilters.subjectId}
+              onChange={(e) => setListFilters((f) => ({ ...f, subjectId: e.target.value }))}
+            >
+              <option value="">All Subjects</option>
+              {state.subjects.map((s) => (
+                <option key={s.id} value={s.id}>{s.code} — {s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pb-filter-state">Version State</label>
+            <select
+              id="pb-filter-state"
+              className="vll-select"
+              value={listFilters.versionState}
+              onChange={(e) => setListFilters((f) => ({ ...f, versionState: e.target.value }))}
+            >
+              <option value="">All States</option>
+              <option value="draft">Has Draft</option>
+              <option value="published">Published</option>
+            </select>
+          </div>
+          <div className="vll-field">
+            <label htmlFor="pb-filter-archive">Lifecycle View</label>
+            <select
+              id="pb-filter-archive"
+              className="vll-select"
+              value={listFilters.archiveStatus}
+              onChange={(e) => setListFilters((f) => ({ ...f, archiveStatus: e.target.value }))}
+            >
+              <option value="active">Active</option>
+              <option value="archived">Archived</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
       <div className="vll-card">
-        {state.practicals.length === 0 ? (
-          <EmptyState message="No practical templates created yet. Click '+ Create Practical' to start." />
+        {filteredPracticals.length === 0 ? (
+          <EmptyState
+            message={
+              state.practicals.length === 0
+                ? "No practical templates created yet. Click '+ Create Practical' to start."
+                : 'No practicals match the selected filters.'
+            }
+          />
         ) : (
           <>
             <div className="vll-desktop-table vll-table-wrap">
@@ -1134,13 +1794,16 @@ export default function AdminPracticalBuilderPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {state.practicals.map((p) => {
+                  {filteredPracticals.map((p) => {
                     const pVersions = state.versions
                       .filter((v) => v.practical_id === p.id)
                       .sort((a, b) => Number(b.version_number) - Number(a.version_number));
                     const draftVer = pVersions.find((v) => v.status === 'draft');
                     const pubVer = pVersions.find((v) => v.status === 'published');
                     const latestVer = draftVer ?? pubVer ?? pVersions[0] ?? null;
+                    const hasAssignments = state.assignments.some((a) => a.practical_id === p.id);
+                    const hasNonDraft = pVersions.some((v) => v.status !== 'draft');
+                    const canDeleteDraftPractical = !hasAssignments && !hasNonDraft;
 
                     return (
                       <tr key={p.id}>
@@ -1176,7 +1839,33 @@ export default function AdminPracticalBuilderPage() {
                                 Clone to Draft
                               </button>
                             )}
+                            <button
+                              type="button"
+                              className="vll-btn vll-btn-secondary vll-btn-sm"
+                              disabled={busy}
+                              onClick={() => handleTogglePracticalArchive(p)}
+                            >
+                              {p.is_active !== false ? 'Archive' : 'Restore'}
+                            </button>
+                            <button
+                              type="button"
+                              className="vll-btn vll-btn-danger vll-btn-sm"
+                              disabled={busy || !canDeleteDraftPractical}
+                              title={
+                                canDeleteDraftPractical
+                                  ? 'Delete unassigned draft practical'
+                                  : 'Assigned or published practicals cannot be deleted; use Archive instead.'
+                              }
+                              onClick={() => handleDeleteUnassignedPractical(p)}
+                            >
+                              Delete Draft
+                            </button>
                           </div>
+                          {!canDeleteDraftPractical && (
+                            <div className="vll-hint" style={{ fontSize: '0.76rem', marginTop: '0.25rem' }}>
+                              Assigned or published practicals cannot be deleted; use Archive instead.
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1186,13 +1875,16 @@ export default function AdminPracticalBuilderPage() {
             </div>
 
             <div className="vll-mobile-cards">
-              {state.practicals.map((p) => {
+              {filteredPracticals.map((p) => {
                 const pVersions = state.versions
                   .filter((v) => v.practical_id === p.id)
                   .sort((a, b) => Number(b.version_number) - Number(a.version_number));
                 const draftVer = pVersions.find((v) => v.status === 'draft');
                 const pubVer = pVersions.find((v) => v.status === 'published');
                 const latestVer = draftVer ?? pubVer ?? pVersions[0] ?? null;
+                const hasAssignments = state.assignments.some((a) => a.practical_id === p.id);
+                const hasNonDraft = pVersions.some((v) => v.status !== 'draft');
+                const canDeleteDraftPractical = !hasAssignments && !hasNonDraft;
 
                 return (
                   <div key={p.id} style={{ border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', padding: '0.9rem' }}>
@@ -1206,6 +1898,7 @@ export default function AdminPracticalBuilderPage() {
                     </div>
                     <div className="vll-hint" style={{ margin: '0.3rem 0 0.6rem' }}>
                       {p.subjects?.code} — {p.subjects?.name} · {latestVer?.practical_type ?? '—'} · {latestVer?.max_marks ?? 0} marks
+                      {p.is_active === false ? ' · Archived' : ''}
                     </div>
                     <div className="vll-actions" style={{ gap: '0.4rem' }}>
                       <Link to={`/admin/builder/${p.id}`} className="vll-btn vll-btn-primary vll-btn-sm">
@@ -1221,7 +1914,28 @@ export default function AdminPracticalBuilderPage() {
                           Clone to Draft
                         </button>
                       )}
+                      <button
+                        type="button"
+                        className="vll-btn vll-btn-secondary vll-btn-sm"
+                        disabled={busy}
+                        onClick={() => handleTogglePracticalArchive(p)}
+                      >
+                        {p.is_active !== false ? 'Archive' : 'Restore'}
+                      </button>
+                      <button
+                        type="button"
+                        className="vll-btn vll-btn-danger vll-btn-sm"
+                        disabled={busy || !canDeleteDraftPractical}
+                        onClick={() => handleDeleteUnassignedPractical(p)}
+                      >
+                        Delete Draft
+                      </button>
                     </div>
+                    {!canDeleteDraftPractical && (
+                      <div className="vll-hint" style={{ fontSize: '0.76rem', marginTop: '0.3rem' }}>
+                        Assigned or published practicals cannot be deleted; use Archive instead.
+                      </div>
+                    )}
                   </div>
                 );
               })}

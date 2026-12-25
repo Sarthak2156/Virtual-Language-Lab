@@ -7,8 +7,8 @@ const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).so
 const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
 
 describe('V2 SQL Migrations Static Security Audit', () => {
-  it('contains 35 clean ordered V2 migrations', () => {
-    expect(files.length).toBe(35);
+  it('contains 36 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(36);
   });
 
   it('enables RLS on every public application table and revokes anon access', () => {
@@ -154,5 +154,13 @@ describe('V2 SQL Migrations Static Security Audit', () => {
     expect(allSql).toMatch(/You can only save responses for your own attempt/i);
     expect(allSql).toMatch(/revoke all on function public\.save_student_response\(uuid, uuid, jsonb\) from public, anon;/i);
     expect(allSql).toMatch(/grant execute on function public\.save_student_response\(uuid, uuid, jsonb\) to authenticated, service_role;/i);
+    expect(allSql).toMatch(/create or replace function public\.create_practical_with_draft/i);
+    expect(allSql).toMatch(/create or replace function public\.delete_unassigned_draft_practical/i);
+    expect(allSql).toMatch(/create or replace function public\.delete_draft_practical_version/i);
+    expect(allSql).toMatch(/create or replace function public\.assign_practical_to_batch/i);
+    expect(allSql).toMatch(/practical_version_id, sort_order, activity_type, grading_mode, is_required,/i);
+    expect(allSql).toMatch(/Cannot replace the assigned practical version because student submission history exists/i);
+    expect(allSql).toMatch(/revoke all on function public\.delete_unassigned_draft_practical\(uuid\) from public, anon;/i);
+    expect(allSql).toMatch(/revoke all on function public\.assign_practical_to_batch\(uuid, uuid, uuid, uuid, timestamptz\) from public, anon;/i);
   });
 });
