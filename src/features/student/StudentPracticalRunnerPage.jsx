@@ -7,6 +7,7 @@ import {
   studentSubmitAttempt,
 } from '../../lib/api.js';
 import ActivityRenderer from '../practical-engine/ActivityRenderer.jsx';
+import RichTextContent from '../../components/RichTextContent.jsx';
 import { isResponseProvided } from '../practical-engine/activityRegistry.js';
 import { formatDateTime } from '../../lib/validation.js';
 import { Alert, Badge, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
@@ -156,10 +157,17 @@ export default function StudentPracticalRunnerPage() {
           )}
           {activeAttempt?.is_late && <Badge variant="danger">Late</Badge>}
         </div>
-        {version?.description && <p style={{ margin: '0.35rem 0' }}>{version.description}</p>}
+        {version?.description && (
+          <div style={{ margin: '0.35rem 0' }}>
+            <RichTextContent content={version.description} />
+          </div>
+        )}
         {version?.instructions && (
-          <div style={{ background: 'var(--color-bg-subtle)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', marginTop: '0.5rem', whiteSpace: 'pre-wrap' }}>
-            <strong>Instructions:</strong> {version.instructions}
+          <div style={{ background: 'var(--color-bg-subtle)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', marginTop: '0.5rem' }}>
+            <strong>Instructions:</strong>
+            <div style={{ marginTop: '0.25rem' }}>
+              <RichTextContent content={version.instructions} />
+            </div>
           </div>
         )}
 

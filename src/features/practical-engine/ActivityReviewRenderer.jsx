@@ -1,6 +1,7 @@
 import React from 'react';
 import { getActivityType } from './activityRegistry.js';
 import { Badge } from '../../components/UI.jsx';
+import RichTextContent from '../../components/RichTextContent.jsx';
 
 export default function ActivityReviewRenderer({ activity, responseRow }) {
   const def = getActivityType(activity.activity_type);
@@ -80,7 +81,9 @@ export default function ActivityReviewRenderer({ activity, responseRow }) {
         </div>
         <span className="vll-hint">Max: {activity.max_marks}</span>
       </div>
-      <p style={{ margin: '0.25rem 0 0.5rem', fontWeight: 600 }}>{activity.prompt}</p>
+      <div style={{ margin: '0.25rem 0 0.5rem', fontWeight: 600 }}>
+        <RichTextContent content={activity.prompt} />
+      </div>
       {renderResponseValue()}
     </div>
   );

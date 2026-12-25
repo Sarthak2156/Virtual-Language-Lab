@@ -4,6 +4,8 @@
  * plus extensible plugin registration without hardcoding practicals or demo scenarios.
  */
 
+import { extractPlainText } from '../../lib/richText.js';
+
 const registry = new Map();
 
 export function registerActivityType(definition) {
@@ -68,7 +70,7 @@ export function validateActivityForPublish(activity) {
   if (!def) {
     return `Unsupported activity type: ${activity?.activity_type}`;
   }
-  if (!String(activity?.prompt ?? '').trim()) {
+  if (!extractPlainText(activity?.prompt)) {
     return `Question #${activity?.sort_order ?? '?'}: prompt is required.`;
   }
   const marks = Number(activity?.max_marks);

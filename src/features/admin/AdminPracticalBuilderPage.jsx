@@ -22,7 +22,15 @@ import {
   validatePracticalVersionForPublish,
 } from '../practical-engine/activityRegistry.js';
 import ActivityRenderer from '../practical-engine/ActivityRenderer.jsx';
+import RichTextContent from '../../components/RichTextContent.jsx';
+import RichTextEditorField from '../../components/RichTextEditorField.jsx';
+import { extractPlainText, sanitizeRichText } from '../../lib/richText.js';
 import { formatDateTime } from '../../lib/validation.js';
+
+function normalizeOptionalRichText(value) {
+  const clean = sanitizeRichText(value);
+  return extractPlainText(clean) ? clean : '';
+}
 import { Alert, Badge, EmptyState, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
 
 const BUILDER_TYPES = listBuilderActivityTypes();
@@ -254,8 +262,8 @@ export default function AdminPracticalBuilderPage() {
         subjectId: createForm.subjectId,
         number: Number(createForm.number) || 1,
         title: createForm.title.trim(),
-        description: createForm.description.trim(),
-        instructions: createForm.instructions.trim(),
+        description: normalizeOptionalRichText(createForm.description),
+        instructions: normalizeOptionalRichText(createForm.instructions),
         practicalType: createForm.practicalType,
         maxMarks: maxMarksNum,
       });
@@ -376,8 +384,8 @@ export default function AdminPracticalBuilderPage() {
         title: versionForm.title.trim(),
         practical_type: versionForm.practical_type,
         max_marks: maxMarksNum,
-        description: versionForm.description.trim(),
-        instructions: versionForm.instructions.trim(),
+        description: normalizeOptionalRichText(versionForm.description),
+        instructions: normalizeOptionalRichText(versionForm.instructions),
       });
       setSuccess('Draft practical details saved.');
       await loadAll(currentVersion.id);
@@ -603,8 +611,11 @@ export default function AdminPracticalBuilderPage() {
           .filter((r) => r.label !== '')
       : [];
 
+    const cleanInstructions = normalizeOptionalRichText(qDraft.instructions);
+    const cleanPrompt = sanitizeRichText(qDraft.prompt);
+
     const configJson = {
-      ...(qDraft.instructions.trim() ? { instructions: qDraft.instructions.trim() } : {}),
+      ...(cleanInstructions ? { instructions: cleanInstructions } : {}),
       ...(qDraft.placeholder.trim() ? { placeholder: qDraft.placeholder.trim() } : {}),
       ...(isObjective ? { options: cleanedOptions } : {}),
       ...(!isObjective && cleanedRubric.length > 0 ? { rubric: cleanedRubric } : {}),
@@ -624,7 +635,7 @@ export default function AdminPracticalBuilderPage() {
       activity_type: qDraft.activity_type,
       grading_mode: gradingMode,
       is_required: Boolean(qDraft.is_required),
-      prompt: qDraft.prompt.trim(),
+      prompt: cleanPrompt,
       config_json: configJson,
       answer_key_json: answerKeyJson,
       max_marks: marksNum,
@@ -956,8 +967,8 @@ export default function AdminPracticalBuilderPage() {
         title: candidateVersion.title,
         practical_type: candidateVersion.practical_type,
         max_marks: candidateVersion.max_marks,
-        description: versionForm.description.trim(),
-        instructions: versionForm.instructions.trim(),
+        description: normalizeOptionalRichText(versionForm.description),
+        instructions: normalizeOptionalRichText(versionForm.instructions),
       });
       await adminPublishVersion(currentVersion.id);
       setSuccess(`Published v${currentVersion.version_number}. This version is now immutable and ready for batch assignment.`);
@@ -1159,10 +1170,15 @@ export default function AdminPracticalBuilderPage() {
               <h2 style={{ margin: '0.25rem 0', fontSize: '1.15rem', color: 'var(--color-navy)' }}>
                 {versionForm.title || currentPractical.title}
               </h2>
-              {versionForm.description && <p style={{ margin: '0.35rem 0' }}>{versionForm.description}</p>}
+              {versionForm.description && (
+                <div style={{ margin: '0.35rem 0' }}>
+                  <RichTextContent content={versionForm.description} />
+                </div>
+              )}
               {versionForm.instructions && (
-                <div style={{ marginTop: '0.4rem', whiteSpace: 'pre-wrap', fontSize: '0.92rem' }}>
-                  <strong>Instructions:</strong> {versionForm.instructions}
+                <div style={{ marginTop: '0.4rem', fontSize: '0.92rem' }}>
+                  <strong>Instructions:</strong>
+                  <RichTextContent content={versionForm.instructions} />
                 </div>
               )}
             </div>
@@ -1234,22 +1250,26 @@ export default function AdminPracticalBuilderPage() {
                 </div>
                 <div className="vll-field">
                   <label htmlFor="pv-desc">Description</label>
-                  <input
+                  <RichTextEditorField
                     id="pv-desc"
-                    className="vll-input"
+                    ariaLabel="Description"
+                    minHeight="90px"
                     value={versionForm.description}
                     disabled={!isDraft || busy}
-                    onChange={(e) => setVersionForm({ ...versionForm, description: e.target.value })}
+                    placeholder="Optional practical summary or learning objective…"
+                    onChange={(val) => setVersionForm((prev) => ({ ...prev, description: val }))}
                   />
                 </div>
                 <div className="vll-field">
                   <label htmlFor="pv-inst">Student Instructions</label>
-                  <textarea
+                  <RichTextEditorField
                     id="pv-inst"
-                    className="vll-textarea"
+                    ariaLabel="Student Instructions"
+                    minHeight="130px"
                     value={versionForm.instructions}
                     disabled={!isDraft || busy}
-                    onChange={(e) => setVersionForm({ ...versionForm, instructions: e.target.value })}
+                    placeholder="Instructions shown to students before starting…"
+                    onChange={(val) => setVersionForm((prev) => ({ ...prev, instructions: val }))}
                   />
                 </div>
                 {isDraft && (
@@ -1323,12 +1343,13 @@ export default function AdminPracticalBuilderPage() {
                           <strong>{act.max_marks} mark{Number(act.max_marks) === 1 ? '' : 's'}</strong>
                         </div>
 
-                        <p style={{ margin: '0.5rem 0 0.35rem', fontWeight: 600, whiteSpace: 'pre-wrap' }}>
-                          {act.prompt}
-                        </p>
+                        <div style={{ margin: '0.5rem 0 0.35rem', fontWeight: 600 }}>
+                          <RichTextContent content={act.prompt} />
+                        </div>
                         {act.config_json?.instructions && (
                           <div className="vll-hint" style={{ marginBottom: '0.35rem' }}>
-                            Instructions: {act.config_json.instructions}
+                            <strong>Instructions:</strong>
+                            <RichTextContent content={act.config_json.instructions} />
                           </div>
                         )}
                         {Array.isArray(act.config_json?.options) && (
@@ -1450,24 +1471,24 @@ export default function AdminPracticalBuilderPage() {
 
             <div className="vll-field">
               <label htmlFor="qb-prompt">Question Text *</label>
-              <textarea
+              <RichTextEditorField
                 id="qb-prompt"
-                className="vll-textarea"
-                style={{ minHeight: '80px' }}
+                ariaLabel="Question Text"
+                minHeight="110px"
                 value={qDraft.prompt}
-                onChange={(e) => setQDraft({ ...qDraft, prompt: e.target.value })}
+                onChange={(val) => setQDraft((prev) => ({ ...prev, prompt: val }))}
                 placeholder="Enter the question prompt…"
-                required
               />
             </div>
 
             <div className="vll-field">
               <label htmlFor="qb-inst">Question Instructions (Optional)</label>
-              <input
+              <RichTextEditorField
                 id="qb-inst"
-                className="vll-input"
+                ariaLabel="Question Instructions"
+                minHeight="80px"
                 value={qDraft.instructions}
-                onChange={(e) => setQDraft({ ...qDraft, instructions: e.target.value })}
+                onChange={(val) => setQDraft((prev) => ({ ...prev, instructions: val }))}
                 placeholder="Optional guidance for students"
               />
             </div>
@@ -2028,20 +2049,24 @@ export default function AdminPracticalBuilderPage() {
           </div>
           <div className="vll-field">
             <label htmlFor="cp-desc">Description</label>
-            <input
+            <RichTextEditorField
               id="cp-desc"
-              className="vll-input"
+              ariaLabel="Description"
+              minHeight="85px"
               value={createForm.description}
-              onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+              onChange={(val) => setCreateForm((prev) => ({ ...prev, description: val }))}
+              placeholder="Optional practical description…"
             />
           </div>
           <div className="vll-field">
             <label htmlFor="cp-inst">Student Instructions</label>
-            <textarea
+            <RichTextEditorField
               id="cp-inst"
-              className="vll-textarea"
+              ariaLabel="Student Instructions"
+              minHeight="110px"
               value={createForm.instructions}
-              onChange={(e) => setCreateForm({ ...createForm, instructions: e.target.value })}
+              onChange={(val) => setCreateForm((prev) => ({ ...prev, instructions: val }))}
+              placeholder="Instructions for students…"
             />
           </div>
           <div className="vll-actions" style={{ justifyContent: 'flex-end' }}>

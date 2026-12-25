@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../features/auth/AuthContext.jsx';
 import { RequireAuth, RequireRole, RootRedirect } from './RouteGuards.jsx';
 import PortalLayout from '../components/PortalLayout.jsx';
+import { LoadingState } from '../components/UI.jsx';
 
 import LoginPage from '../features/auth/LoginPage.jsx';
 import ForcePasswordChangePage from '../features/auth/ForcePasswordChangePage.jsx';
@@ -11,7 +12,7 @@ import AdminDashboardPage from '../features/admin/AdminDashboardPage.jsx';
 import AdminUsersPage from '../features/admin/AdminUsersPage.jsx';
 import AdminAcademicsPage from '../features/admin/AdminAcademicsPage.jsx';
 import AdminPracticalManagementPage from '../features/admin/AdminPracticalManagementPage.jsx';
-import AdminPracticalBuilderPage from '../features/admin/AdminPracticalBuilderPage.jsx';
+const AdminPracticalBuilderPage = React.lazy(() => import('../features/admin/AdminPracticalBuilderPage.jsx'));
 import AdminProgressPage from '../features/admin/AdminProgressPage.jsx';
 import AdminProgressDetailPage from '../features/admin/AdminProgressDetailPage.jsx';
 import AdminAuditPage from '../features/admin/AdminAuditPage.jsx';
@@ -82,7 +83,11 @@ export default function AppRouter() {
             path="/admin/builder"
             element={
               <RequireRole roles={['admin']}>
-                <PortalLayout><AdminPracticalBuilderPage /></PortalLayout>
+                <PortalLayout>
+                  <Suspense fallback={<LoadingState message="Loading Practical Builder…" />}>
+                    <AdminPracticalBuilderPage />
+                  </Suspense>
+                </PortalLayout>
               </RequireRole>
             }
           />
@@ -90,7 +95,11 @@ export default function AppRouter() {
             path="/admin/builder/:practicalId"
             element={
               <RequireRole roles={['admin']}>
-                <PortalLayout><AdminPracticalBuilderPage /></PortalLayout>
+                <PortalLayout>
+                  <Suspense fallback={<LoadingState message="Loading Practical Builder…" />}>
+                    <AdminPracticalBuilderPage />
+                  </Suspense>
+                </PortalLayout>
               </RequireRole>
             }
           />

@@ -841,11 +841,33 @@ export async function adminFetchAuditLogs() {
   const client = ensureClient();
   const { data, error } = await client
     .from('audit_logs')
-    .select('id, action, target_type, target_id, metadata_json, created_at, profiles(full_name, role)')
+    .select('id, actor_id, action, target_type, target_id, metadata_json, created_at')
     .order('created_at', { ascending: false })
     .limit(150);
   if (error) throw new Error(error.message);
-  return data ?? [];
+
+  const rows = data ?? [];
+  const actorIds = Array.from(new Set(rows.map((row) => row.actor_id).filter(Boolean)));
+  if (actorIds.length === 0) {
+    return rows.map((row) => ({ ...row, profiles: null }));
+  }
+
+  const profileMap = new Map();
+  const { data: profileRows, error: profileError } = await client
+    .from('profiles')
+    .select('id, full_name, role')
+    .in('id', actorIds);
+
+  if (!profileError && Array.isArray(profileRows)) {
+    for (const p of profileRows) {
+      profileMap.set(p.id, { full_name: p.full_name, role: p.role });
+    }
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    profiles: row.actor_id ? profileMap.get(row.actor_id) ?? null : null,
+  }));
 }
 
 // ============================================================================

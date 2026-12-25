@@ -12,6 +12,19 @@ vi.mock('../../src/features/auth/AuthContext.jsx', () => ({
   useAuth: () => mockUseAuth(),
 }));
 
+vi.mock('../../src/components/RichTextEditorField.jsx', () => ({
+  default: ({ id, value, onChange, disabled, placeholder, ariaLabel }) => (
+    <textarea
+      id={id}
+      aria-label={ariaLabel}
+      value={value ?? ''}
+      disabled={Boolean(disabled)}
+      placeholder={placeholder}
+      onChange={(e) => onChange?.(e.target.value)}
+    />
+  ),
+}));
+
 vi.mock('../../src/lib/api.js', async () => {
   const actual = await vi.importActual('../../src/lib/api.js');
   return {

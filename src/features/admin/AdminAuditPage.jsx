@@ -3,6 +3,11 @@ import { adminFetchAuditLogs } from '../../lib/api.js';
 import { formatDateTime } from '../../lib/validation.js';
 import { Alert, Badge, EmptyState, LoadingState, PageHeader } from '../../components/UI.jsx';
 
+function formatAuditActor(log) {
+  if (log.profiles) return `${log.profiles.full_name} (${log.profiles.role})`;
+  return log.actor_id ? 'Deleted User' : 'System';
+}
+
 export default function AdminAuditPage() {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -38,7 +43,7 @@ export default function AdminAuditPage() {
                     <tr key={log.id}>
                       <td className="vll-hint">{formatDateTime(log.created_at)}</td>
                       <td><Badge variant="info">{log.action}</Badge></td>
-                      <td>{log.profiles ? `${log.profiles.full_name} (${log.profiles.role})` : 'System'}</td>
+                      <td>{formatAuditActor(log)}</td>
                       <td>{log.target_type}</td>
                       <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', wordBreak: 'break-word' }}>{JSON.stringify(log.metadata_json)}</td>
                     </tr>
@@ -55,7 +60,7 @@ export default function AdminAuditPage() {
                     <span className="vll-hint">{formatDateTime(log.created_at)}</span>
                   </div>
                   <div style={{ fontSize: '0.86rem', margin: '0.35rem 0' }}>
-                    <strong>{log.profiles ? `${log.profiles.full_name} (${log.profiles.role})` : 'System'}</strong> · {log.target_type}
+                    <strong>{formatAuditActor(log)}</strong> · {log.target_type}
                   </div>
                   <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', wordBreak: 'break-word', color: 'var(--color-text-secondary)' }}>
                     {JSON.stringify(log.metadata_json)}

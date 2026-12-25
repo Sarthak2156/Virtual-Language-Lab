@@ -1,6 +1,7 @@
 import React from 'react';
 import { getActivityType } from './activityRegistry.js';
 import { Badge } from '../../components/UI.jsx';
+import RichTextContent from '../../components/RichTextContent.jsx';
 
 export default function ActivityRenderer({ activity, value, onChange, disabled = false }) {
   const def = getActivityType(activity.activity_type);
@@ -31,13 +32,13 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
         </span>
       </div>
 
-      <p style={{ margin: '0.4rem 0 0.5rem', fontWeight: 500, whiteSpace: 'pre-wrap' }}>
-        {activity.prompt}
-      </p>
+      <div style={{ margin: '0.4rem 0 0.5rem', fontWeight: 500 }}>
+        <RichTextContent content={activity.prompt} />
+      </div>
       {config.instructions && (
-        <p className="vll-hint" style={{ margin: '0 0 0.85rem', whiteSpace: 'pre-wrap' }}>
-          {config.instructions}
-        </p>
+        <div className="vll-hint" style={{ margin: '0 0 0.85rem' }}>
+          <RichTextContent content={config.instructions} />
+        </div>
       )}
 
       {activity.activity_type === 'single_choice' && (
