@@ -16,6 +16,7 @@ vi.mock('../../src/lib/api.js', async () => {
   return {
     ...actual,
     studentFetchDashboard: vi.fn(),
+    studentFetchAcademicReport: vi.fn(),
     studentFetchPracticalWorkspace: vi.fn(),
     studentSaveResponse: vi.fn(),
     studentSubmitAttempt: vi.fn(),
@@ -117,6 +118,42 @@ describe('Generic Practical Engine & Multi-Question Teacher Evaluation', () => {
     api.studentSaveResponse.mockResolvedValue({});
     api.studentSubmitAttempt.mockResolvedValue({ id: 'att-1', status: 'submitted' });
 
+    api.studentFetchAcademicReport.mockResolvedValue({
+      summary: {
+        total_assigned: 1,
+        submitted_count: 1,
+        published_count: 1,
+        pending_count: 0,
+        total_obtained_marks: 16,
+        total_published_max_marks: 20,
+        overall_percentage: 80,
+      },
+      rows: [
+        {
+          assignment_id: 'pa-1',
+          practical_id: 'prac-2',
+          practical_number: 2,
+          practical_title: 'Technical Communication',
+          subject_id: 'sub-tc201',
+          subject_code: 'TC201',
+          subject_name: 'Technical Communication',
+          attempt_id: 'att-1',
+          attempt_number: 1,
+          submission_status: 'evaluated',
+          is_late: false,
+          total_marks: 16,
+          max_marks: 20,
+          percentage: 80,
+          evaluation_status: 'published',
+          feedback: 'Well structured.',
+          published_at: '2026-12-21T11:00:00Z',
+        },
+      ],
+      total_count: 1,
+      page: 1,
+      page_size: 25,
+    });
+
     render(
       <MemoryRouter initialEntries={['/student/practicals/pa-1']}>
         <Routes>
@@ -207,6 +244,42 @@ describe('Generic Practical Engine & Multi-Question Teacher Evaluation', () => {
       });
     api.teacherSaveEvaluation.mockResolvedValue({ id: 'ev-1', total_marks: 16 });
 
+    api.studentFetchAcademicReport.mockResolvedValue({
+      summary: {
+        total_assigned: 1,
+        submitted_count: 1,
+        published_count: 1,
+        pending_count: 0,
+        total_obtained_marks: 16,
+        total_published_max_marks: 20,
+        overall_percentage: 80,
+      },
+      rows: [
+        {
+          assignment_id: 'pa-1',
+          practical_id: 'prac-2',
+          practical_number: 2,
+          practical_title: 'Technical Communication',
+          subject_id: 'sub-tc201',
+          subject_code: 'TC201',
+          subject_name: 'Technical Communication',
+          attempt_id: 'att-1',
+          attempt_number: 1,
+          submission_status: 'evaluated',
+          is_late: false,
+          total_marks: 16,
+          max_marks: 20,
+          percentage: 80,
+          evaluation_status: 'published',
+          feedback: 'Well structured.',
+          published_at: '2026-12-21T11:00:00Z',
+        },
+      ],
+      total_count: 1,
+      page: 1,
+      page_size: 25,
+    });
+
     render(
       <MemoryRouter initialEntries={['/teacher/attempts/att-1']}>
         <Routes>
@@ -295,6 +368,42 @@ describe('Generic Practical Engine & Multi-Question Teacher Evaluation', () => {
       ],
     });
 
+    api.studentFetchAcademicReport.mockResolvedValue({
+      summary: {
+        total_assigned: 1,
+        submitted_count: 1,
+        published_count: 1,
+        pending_count: 0,
+        total_obtained_marks: 16,
+        total_published_max_marks: 20,
+        overall_percentage: 80,
+      },
+      rows: [
+        {
+          assignment_id: 'pa-1',
+          practical_id: 'prac-2',
+          practical_number: 2,
+          practical_title: 'Technical Communication',
+          subject_id: 'sub-tc201',
+          subject_code: 'TC201',
+          subject_name: 'Technical Communication',
+          attempt_id: 'att-1',
+          attempt_number: 1,
+          submission_status: 'evaluated',
+          is_late: false,
+          total_marks: 16,
+          max_marks: 20,
+          percentage: 80,
+          evaluation_status: 'published',
+          feedback: 'Well structured.',
+          published_at: '2026-12-21T11:00:00Z',
+        },
+      ],
+      total_count: 1,
+      page: 1,
+      page_size: 25,
+    });
+
     render(
       <MemoryRouter initialEntries={['/student/practicals/pa-1/status']}>
         <Routes>
@@ -311,6 +420,42 @@ describe('Generic Practical Engine & Multi-Question Teacher Evaluation', () => {
     expect(screen.getByText('14 / 16')).toBeInTheDocument();
 
     cleanup();
+
+    api.studentFetchAcademicReport.mockResolvedValue({
+      summary: {
+        total_assigned: 1,
+        submitted_count: 1,
+        published_count: 1,
+        pending_count: 0,
+        total_obtained_marks: 16,
+        total_published_max_marks: 20,
+        overall_percentage: 80,
+      },
+      rows: [
+        {
+          assignment_id: 'pa-1',
+          practical_id: 'prac-2',
+          practical_number: 2,
+          practical_title: 'Technical Communication',
+          subject_id: 'sub-tc201',
+          subject_code: 'TC201',
+          subject_name: 'Technical Communication',
+          attempt_id: 'att-1',
+          attempt_number: 1,
+          submission_status: 'evaluated',
+          is_late: false,
+          total_marks: 16,
+          max_marks: 20,
+          percentage: 80,
+          evaluation_status: 'published',
+          feedback: 'Well structured.',
+          published_at: '2026-12-21T11:00:00Z',
+        },
+      ],
+      total_count: 1,
+      page: 1,
+      page_size: 25,
+    });
 
     render(
       <MemoryRouter initialEntries={['/student/results']}>

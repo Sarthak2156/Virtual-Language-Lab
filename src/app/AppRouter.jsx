@@ -15,12 +15,14 @@ import AdminPracticalManagementPage from '../features/admin/AdminPracticalManage
 const AdminPracticalBuilderPage = React.lazy(() => import('../features/admin/AdminPracticalBuilderPage.jsx'));
 import AdminProgressPage from '../features/admin/AdminProgressPage.jsx';
 import AdminProgressDetailPage from '../features/admin/AdminProgressDetailPage.jsx';
+import AdminReportsPage from '../features/admin/AdminReportsPage.jsx';
 import AdminAuditPage from '../features/admin/AdminAuditPage.jsx';
 
 import TeacherDashboardPage from '../features/teacher/TeacherDashboardPage.jsx';
 import TeacherBatchPage from '../features/teacher/TeacherBatchPage.jsx';
 import TeacherAssignmentPage from '../features/teacher/TeacherAssignmentPage.jsx';
 import TeacherReviewPage from '../features/teacher/TeacherReviewPage.jsx';
+import TeacherReportsPage from '../features/teacher/TeacherReportsPage.jsx';
 
 import StudentDashboardPage from '../features/student/StudentDashboardPage.jsx';
 import StudentPracticalRunnerPage from '../features/student/StudentPracticalRunnerPage.jsx';
@@ -120,6 +122,14 @@ export default function AppRouter() {
             }
           />
           <Route
+            path="/admin/reports"
+            element={
+              <RequireRole roles={['admin']}>
+                <PortalLayout><AdminReportsPage /></PortalLayout>
+              </RequireRole>
+            }
+          />
+          <Route
             path="/admin/audit"
             element={
               <RequireRole roles={['admin']}>
@@ -174,6 +184,14 @@ export default function AppRouter() {
             element={
               <RequireRole roles={['teacher']}>
                 <PortalLayout><TeacherDashboardPage section="evaluations" /></PortalLayout>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/teacher/reports"
+            element={
+              <RequireRole roles={['teacher']}>
+                <PortalLayout><TeacherReportsPage /></PortalLayout>
               </RequireRole>
             }
           />

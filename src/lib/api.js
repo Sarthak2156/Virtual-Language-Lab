@@ -1424,3 +1424,68 @@ export async function markNotificationRead(id) {
   const { error } = await client.from('notifications').update({ is_read: true }).eq('id', id);
   if (error) throw new Error(error.message);
 }
+
+// ============================================================================
+// ACADEMIC REPORTING API (V6 Phase A)
+// ============================================================================
+
+export async function adminFetchAcademicReport({
+  reportType = 'practical_results',
+  filters = {},
+  sortBy = 'default',
+  sortDir = 'desc',
+  page = 1,
+  pageSize = 50,
+} = {}) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('admin_get_academic_report', {
+    p_report_type: reportType,
+    p_filters: filters,
+    p_sort_by: sortBy,
+    p_sort_dir: sortDir,
+    p_page: page,
+    p_page_size: pageSize,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function teacherFetchAcademicReport({
+  reportType = 'student_results',
+  filters = {},
+  sortBy = 'default',
+  sortDir = 'desc',
+  page = 1,
+  pageSize = 50,
+} = {}) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('teacher_get_academic_report', {
+    p_report_type: reportType,
+    p_filters: filters,
+    p_sort_by: sortBy,
+    p_sort_dir: sortDir,
+    p_page: page,
+    p_page_size: pageSize,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function studentFetchAcademicReport({
+  filters = {},
+  sortBy = 'default',
+  sortDir = 'asc',
+  page = 1,
+  pageSize = 50,
+} = {}) {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('student_get_academic_report', {
+    p_filters: filters,
+    p_sort_by: sortBy,
+    p_sort_dir: sortDir,
+    p_page: page,
+    p_page_size: pageSize,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}

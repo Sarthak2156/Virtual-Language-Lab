@@ -7,8 +7,8 @@ const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).so
 const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
 
 describe('V2 SQL Migrations Static Security Audit', () => {
-  it('contains 40 clean ordered V2 migrations', () => {
-    expect(files.length).toBe(40);
+  it('contains 41 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(41);
   });
 
   it('enables RLS on every public application table and revokes anon access', () => {
@@ -208,5 +208,23 @@ describe('V2 SQL Migrations Static Security Audit', () => {
     expect(mig033).toMatch(/backup_next_retry_at timestamptz/i);
     expect(mig033).toMatch(/media_assets_backup_retry_idx/i);
     expect(mig033).not.toMatch(/grant select.*on table public\.media_assets/i);
+
+    const mig034 = fs.readFileSync(
+      path.join(migrationsDir, '20261226030000_v2_academic_reporting_rpcs.sql'),
+      'utf8',
+    );
+    expect(mig034).toMatch(/create or replace function public\.admin_get_academic_report/i);
+    expect(mig034).toMatch(/create or replace function public\.teacher_get_academic_report/i);
+    expect(mig034).toMatch(/create or replace function public\.student_get_academic_report/i);
+    expect(mig034).toMatch(/if not private\.is_admin\(\) then/i);
+    expect(mig034).toMatch(/if not private\.is_teacher\(\) then/i);
+    expect(mig034).toMatch(/private\.teacher_owns_batch_subject/i);
+    expect(mig034).toMatch(/Forbidden: you are not allocated to this subject\./i);
+    expect(mig034).toMatch(/if not private\.is_student\(\) then/i);
+    expect(mig034).toMatch(/ev\.is_published = true/i);
+    expect(mig034).toMatch(/batch_id_snapshot/i);
+    expect(mig034).toMatch(/revoke all on function public\.admin_get_academic_report\(text, jsonb, text, text, integer, integer\) from public, anon;/i);
+    expect(mig034).toMatch(/revoke all on function public\.teacher_get_academic_report\(text, jsonb, text, text, integer, integer\) from public, anon;/i);
+    expect(mig034).toMatch(/revoke all on function public\.student_get_academic_report\(jsonb, text, text, integer, integer\) from public, anon;/i);
   });
 });
