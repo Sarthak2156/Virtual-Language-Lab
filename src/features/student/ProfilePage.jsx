@@ -20,9 +20,22 @@ function buildInitialForm(profile) {
 }
 
 export default function ProfilePage() {
-  const { profile, finishPasswordChange, saveProfile } = useAuth();
+  const { profile, finishPasswordChange, saveProfile, logout } = useAuth();
   const navigate = useNavigate();
   const profileComplete = isProfileComplete(profile);
+
+  const initials = (() => {
+    const raw = String(profile?.full_name || '').trim();
+    if (!raw) return 'ST';
+    const parts = raw.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  })();
+
+  const handleSignOut = async () => {
+    await logout();
+    navigate('/login', { replace: true });
+  };
 
   const [mode, setMode] = useState(profileComplete ? 'view' : 'edit');
   const [form, setForm] = useState(() => buildInitialForm(profile));
@@ -242,23 +255,29 @@ export default function ProfilePage() {
       {mode === 'view' && profileComplete && (
         <div className="vll-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--color-navy)' }}>Profile Details</h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="vll-profile-avatar" aria-hidden="true">{initials}</div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--color-navy)' }}>
+                  {profile?.full_name || 'Student Profile'}
+                </h2>
+                <div className="vll-hint" style={{ marginTop: '0.15rem' }}>
+                  {profile?.enrollment_number ? `Enrollment: ${profile.enrollment_number}` : 'Profile Details'}
+                </div>
+              </div>
+            </div>
             <Badge variant="info">{profile?.role}</Badge>
           </div>
 
           <div className="vll-form-grid" style={{ marginBottom: '1.25rem' }}>
-            <div><div className="vll-hint">First Name</div><strong>{profile?.first_name || '—'}</strong></div>
-            <div><div className="vll-hint">Middle Name</div><strong>{profile?.middle_name || '—'}</strong></div>
-            <div><div className="vll-hint">Surname</div><strong>{profile?.surname || '—'}</strong></div>
-            <div><div className="vll-hint">Full Name</div><strong>{profile?.full_name || '—'}</strong></div>
             {profile?.enrollment_number && (
               <div><div className="vll-hint">Enrollment Number</div><strong>{profile.enrollment_number}</strong></div>
             )}
+            <div><div className="vll-hint">Branch</div><strong>{profile?.branch || '—'}</strong></div>
             <div><div className="vll-hint">Email</div><strong>{profile?.email || 'Not provided (optional)'}</strong></div>
             {profile?.role !== 'student' && (
               <div><div className="vll-hint">Department</div><strong>{profile?.department || '—'}</strong></div>
             )}
-            <div><div className="vll-hint">Branch</div><strong>{profile?.branch || '—'}</strong></div>
             {profile?.role !== 'student' && (
               <div><div className="vll-hint">Designation</div><strong>{profile?.designation || '—'}</strong></div>
             )}
@@ -270,6 +289,9 @@ export default function ProfilePage() {
             </button>
             <button type="button" className="vll-btn vll-btn-secondary" onClick={openPasswordMode}>
               Change Password
+            </button>
+            <button type="button" className="vll-btn vll-btn-secondary" onClick={handleSignOut}>
+              Sign Out
             </button>
           </div>
         </div>

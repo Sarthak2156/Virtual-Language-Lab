@@ -7,13 +7,17 @@ import {
   resolveAllowedOrigin,
 } from '../_shared/http.ts';
 import {
+  type DriveFileMetadata,
   type DriveOAuthConfig,
-  ensureDriveSubfolder,
+  deleteDriveFile,
+  downloadDriveFileRange,
+  findDriveFileInFolder,
   getDriveConfigFromEnv,
+  getDriveFileMetadata,
   invalidateDriveAccessToken,
   refreshDriveAccessToken,
-  uploadBytesToDrive,
 } from '../_shared/googleDrive.ts';
+import { backupAssetToDrive, computeNextBackupRetryAt } from '../_shared/mediaBackup.ts';
 import {
   MEDIA_SIZE_LIMITS,
   type MediaKind,
@@ -30,119 +34,7 @@ export interface MediaUploadFinalizeDeps {
   fetchFn?: typeof fetch;
 }
 
-export function computeNextBackupRetryAt(attempts: number, nowMs: number = Date.now()): string {
-  const backoffMs = Math.min(60 * 60 * 1000, 60 * 1000 * 2 ** Math.max(0, attempts - 1));
-  return new Date(nowMs + backoffMs).toISOString();
-}
-
-export async function backupAssetToDrive(
-  adminClient: any,
-  asset: {
-    id: string;
-    scope: string;
-    original_filename: string;
-    verified_mime: string;
-    backup_attempts?: number;
-  },
-  bytes: Uint8Array,
-  driveConfig: DriveOAuthConfig | null,
-  fetchFn: typeof fetch = fetch,
-): Promise<{ backupStatus: 'backed_up' | 'failed'; errorCategory: string | null }> {
-  const attempts = (asset.backup_attempts ?? 0) + 1;
-  if (!driveConfig) {
-    await adminClient
-      .from('media_assets')
-      .update({
-        backup_status: 'failed',
-        backup_attempts: attempts,
-        last_backup_error: 'MISSING_DRIVE_SECRETS',
-        backup_next_retry_at: computeNextBackupRetryAt(attempts),
-      })
-      .eq('id', asset.id);
-    return { backupStatus: 'failed', errorCategory: 'MISSING_DRIVE_SECRETS' };
-  }
-
-  const subfolderName = asset.scope === 'student_response' ? '02-Student-Submissions' : '01-Questions';
-  const driveName = `${asset.id}_${asset.original_filename}`;
-
-  for (let tokenTry = 0; tokenTry < 2; tokenTry += 1) {
-    const tokenRes = await refreshDriveAccessToken(driveConfig, fetchFn, {
-      forceRefresh: tokenTry > 0,
-    });
-    if (!tokenRes.ok) {
-      await adminClient
-        .from('media_assets')
-        .update({
-          backup_status: 'failed',
-          backup_attempts: attempts,
-          last_backup_error: tokenRes.errorCategory,
-          backup_next_retry_at: computeNextBackupRetryAt(attempts),
-        })
-        .eq('id', asset.id);
-      return { backupStatus: 'failed', errorCategory: tokenRes.errorCategory };
-    }
-
-    const folderRes = await ensureDriveSubfolder(tokenRes.accessToken, driveConfig.folderId, subfolderName, fetchFn);
-    if (!folderRes.ok) {
-      if (folderRes.errorCategory === 'OAUTH_TOKEN_EXPIRED_OR_REVOKED') {
-        invalidateDriveAccessToken(driveConfig);
-        if (tokenTry === 0) continue;
-      }
-      await adminClient
-        .from('media_assets')
-        .update({
-          backup_status: 'failed',
-          backup_attempts: attempts,
-          last_backup_error: folderRes.errorCategory,
-          backup_next_retry_at: computeNextBackupRetryAt(attempts),
-        })
-        .eq('id', asset.id);
-      return { backupStatus: 'failed', errorCategory: folderRes.errorCategory };
-    }
-
-    const upRes = await uploadBytesToDrive(
-      tokenRes.accessToken,
-      folderRes.folderId,
-      driveName,
-      asset.verified_mime,
-      bytes,
-      fetchFn,
-    );
-    if (!upRes.ok) {
-      if (upRes.errorCategory === 'OAUTH_TOKEN_EXPIRED_OR_REVOKED') {
-        invalidateDriveAccessToken(driveConfig);
-        if (tokenTry === 0) continue;
-      }
-      await adminClient
-        .from('media_assets')
-        .update({
-          backup_status: 'failed',
-          backup_attempts: attempts,
-          last_backup_error: upRes.errorCategory,
-          backup_next_retry_at: computeNextBackupRetryAt(attempts),
-        })
-        .eq('id', asset.id);
-      return { backupStatus: 'failed', errorCategory: upRes.errorCategory };
-    }
-
-    await adminClient
-      .from('media_assets')
-      .update({
-        backup_status: 'backed_up',
-        drive_file_id: upRes.fileId,
-        drive_folder_id: folderRes.folderId,
-        backup_attempts: attempts,
-        last_backup_error: null,
-        last_backup_at: new Date().toISOString(),
-        backup_next_retry_at: null,
-      })
-      .eq('id', asset.id);
-
-    return { backupStatus: 'backed_up', errorCategory: null };
-  }
-
-  return { backupStatus: 'failed', errorCategory: 'OAUTH_TOKEN_EXPIRED_OR_REVOKED' };
-}
+export { backupAssetToDrive, computeNextBackupRetryAt };
 
 export function createMediaUploadFinalizeHandler(deps: MediaUploadFinalizeDeps) {
   const allowedOrigins = parseAllowedOrigins(deps.allowedOrigin);
@@ -165,6 +57,7 @@ export function createMediaUploadFinalizeHandler(deps: MediaUploadFinalizeDeps) 
     try {
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       const mediaId = typeof body.mediaId === 'string' ? body.mediaId.trim() : '';
+      const clientDriveFileId = typeof body.driveFileId === 'string' ? body.driveFileId.trim() : '';
       if (!mediaId) return jsonResponse({ error: 'mediaId is required.' }, 400, corsHeaders);
 
       const callerClient = deps.createCallerClient(`Bearer ${token}`);
@@ -200,9 +93,183 @@ export function createMediaUploadFinalizeHandler(deps: MediaUploadFinalizeDeps) 
       if (asset.upload_status !== 'initiated') {
         return jsonResponse({ error: 'Upload has already been finalized or rejected.' }, 409, corsHeaders);
       }
+
+      const isDrivePrimary = asset.storage_state === 'drive_primary' || !asset.storage_path;
+
       if (asset.expires_at && new Date(asset.expires_at).getTime() < Date.now()) {
         await adminClient.from('media_assets').update({ upload_status: 'rejected' }).eq('id', asset.id);
+        if (isDrivePrimary) {
+          const driveCfg = deps.getDriveConfig();
+          if (driveCfg) {
+            const tok = await refreshDriveAccessToken(driveCfg, deps.fetchFn);
+            if (tok.ok) {
+              if (clientDriveFileId) {
+                await deleteDriveFile(tok.accessToken, clientDriveFileId, deps.fetchFn);
+              } else if (asset.drive_folder_id) {
+                const found = await findDriveFileInFolder(
+                  tok.accessToken,
+                  asset.drive_folder_id,
+                  `${asset.id}_${asset.original_filename}`,
+                  deps.fetchFn,
+                );
+                if (found.ok && found.file) {
+                  await deleteDriveFile(tok.accessToken, found.file.id, deps.fetchFn);
+                }
+              }
+            }
+          }
+        }
         return jsonResponse({ error: 'Upload session expired. Please upload again.' }, 410, corsHeaders);
+      }
+
+      if (isDrivePrimary) {
+        const driveConfig = deps.getDriveConfig();
+        if (!driveConfig) {
+          return jsonResponse({ error: 'Google Drive upload service is not configured.' }, 503, corsHeaders);
+        }
+
+        const expectedName = `${asset.id}_${asset.original_filename}`;
+        let verifiedFile: DriveFileMetadata | null = null;
+        let activeAccessToken = '';
+
+        for (let tokenTry = 0; tokenTry < 2; tokenTry += 1) {
+          const tokRes = await refreshDriveAccessToken(driveConfig, deps.fetchFn, {
+            forceRefresh: tokenTry > 0,
+          });
+          if (!tokRes.ok) {
+            return jsonResponse(
+              { error: 'Unable to verify upload with Google Drive.', errorCategory: tokRes.errorCategory },
+              503,
+              corsHeaders,
+            );
+          }
+          activeAccessToken = tokRes.accessToken;
+
+          const metaRes = clientDriveFileId
+            ? await getDriveFileMetadata(activeAccessToken, clientDriveFileId, deps.fetchFn)
+            : asset.drive_folder_id
+              ? await findDriveFileInFolder(activeAccessToken, asset.drive_folder_id, expectedName, deps.fetchFn)
+              : { ok: false as const, errorCategory: 'FOLDER_NOT_FOUND_OR_INACCESSIBLE' as const };
+
+          if (!metaRes.ok) {
+            if (metaRes.errorCategory === 'OAUTH_TOKEN_EXPIRED_OR_REVOKED') {
+              invalidateDriveAccessToken(driveConfig);
+              if (tokenTry === 0) continue;
+            }
+            return jsonResponse(
+              { error: 'Uploaded file was not found in Google Drive.', errorCategory: metaRes.errorCategory },
+              400,
+              corsHeaders,
+            );
+          }
+
+          verifiedFile = 'file' in metaRes ? metaRes.file : null;
+          break;
+        }
+
+        if (!verifiedFile || verifiedFile.trashed) {
+          return jsonResponse({ error: 'Uploaded file was not found in Google Drive.' }, 400, corsHeaders);
+        }
+
+        if (
+          verifiedFile.name !== expectedName ||
+          (asset.drive_folder_id && !verifiedFile.parents.includes(asset.drive_folder_id))
+        ) {
+          return jsonResponse({ error: 'Uploaded file does not match this media upload session.' }, 403, corsHeaders);
+        }
+
+        const maxBytes = MEDIA_SIZE_LIMITS[asset.media_kind as MediaKind];
+        if (!Number.isFinite(verifiedFile.size) || verifiedFile.size <= 0 || verifiedFile.size > maxBytes) {
+          await deleteDriveFile(activeAccessToken, verifiedFile.id, deps.fetchFn);
+          await adminClient.from('media_assets').update({ upload_status: 'rejected' }).eq('id', asset.id);
+          return jsonResponse({ error: 'Uploaded file exceeds maximum allowed size.' }, 400, corsHeaders);
+        }
+
+        const rangeRes = await downloadDriveFileRange(activeAccessToken, verifiedFile.id, 0, 511, deps.fetchFn);
+        if (!rangeRes.ok) {
+          return jsonResponse(
+            { error: 'Unable to verify uploaded file signature.', errorCategory: rangeRes.errorCategory },
+            503,
+            corsHeaders,
+          );
+        }
+
+        const verifiedMime = detectVerifiedMimeFromBytes(rangeRes.bytes, asset.media_kind as MediaKind);
+        if (!verifiedMime) {
+          await deleteDriveFile(activeAccessToken, verifiedFile.id, deps.fetchFn);
+          await adminClient.from('media_assets').update({ upload_status: 'rejected' }).eq('id', asset.id);
+          return jsonResponse(
+            { error: 'Unsupported or invalid file signature. Please upload a valid file.' },
+            400,
+            corsHeaders,
+          );
+        }
+
+        const nowIso = new Date().toISOString();
+        const { data: claimed, error: claimErr } = await adminClient
+          .from('media_assets')
+          .update({
+            upload_status: 'verified',
+            storage_state: 'drive_primary',
+            backup_status: 'backed_up',
+            drive_file_id: verifiedFile.id,
+            drive_folder_id: asset.drive_folder_id || verifiedFile.parents[0] || null,
+            verified_mime: verifiedMime,
+            byte_size: verifiedFile.size,
+            sha256: verifiedFile.sha256Checksum,
+            last_backup_at: nowIso,
+            last_backup_error: null,
+            backup_next_retry_at: null,
+          })
+          .eq('id', asset.id)
+          .eq('upload_status', 'initiated')
+          .select('*')
+          .maybeSingle();
+
+        if (claimErr || !claimed) {
+          return jsonResponse({ error: 'Upload was already finalized.' }, 409, corsHeaders);
+        }
+
+        if (
+          (asset.scope === 'question_inline' || asset.scope === 'question_attachment') &&
+          asset.practical_version_id
+        ) {
+          await adminClient
+            .from('practical_version_media')
+            .upsert(
+              { practical_version_id: asset.practical_version_id, media_asset_id: asset.id },
+              { onConflict: 'practical_version_id,media_asset_id' },
+            );
+        }
+
+        await adminClient.from('audit_logs').insert({
+          actor_id: callerId,
+          action: 'media.uploaded',
+          target_type: 'media_asset',
+          target_id: claimed.id,
+          metadata_json: {
+            scope: claimed.scope,
+            media_kind: claimed.media_kind,
+            verified_mime: verifiedMime,
+            byte_size: verifiedFile.size,
+            storage_state: 'drive_primary',
+            backup_status: 'backed_up',
+          },
+        });
+
+        return jsonResponse(
+          {
+            mediaId: claimed.id,
+            mediaKind: claimed.media_kind,
+            verifiedMime,
+            byteSize: verifiedFile.size,
+            uploadStatus: 'verified',
+            backupStatus: 'backed_up',
+            storageState: 'drive_primary',
+          },
+          200,
+          corsHeaders,
+        );
       }
 
       const { data: blob, error: dlErr } = await adminClient.storage

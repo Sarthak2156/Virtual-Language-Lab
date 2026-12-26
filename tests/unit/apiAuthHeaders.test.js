@@ -35,6 +35,7 @@ import {
   loginWithIdentifier,
   resolveMediaAccessUrls,
   studentSaveResponse,
+  uploadMediaFile,
 } from '../../src/lib/api.js';
 
 describe('Authenticated Edge Function Invocation Headers', () => {
@@ -332,5 +333,84 @@ describe('Authenticated Edge Function Invocation Headers', () => {
     await expect(resolveMediaAccessUrls(['66666666-6666-4666-8666-666666666666'])).rejects.toThrow(/Forbidden/i);
     expect(mockRefreshSession).not.toHaveBeenCalled();
     expect(mockInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('uploadMediaFile uploads to Drive resumableUploadUrl and passes driveFileId when present or falls back cleanly when empty', async () => {
+    const futureExp = Math.floor(Date.now() / 1000) + 600;
+    const origFetch = globalThis.fetch;
+
+    try {
+      // Case 1: Drive PUT returns JSON with id
+      mockGetSession.mockResolvedValue({
+        data: { session: { access_token: 'adm-jwt', expires_at: futureExp } },
+        error: null,
+      });
+      mockInvoke
+        .mockResolvedValueOnce({
+          data: {
+            mediaId: 'm-1',
+            resumableUploadUrl: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=u1',
+          },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: { mediaId: 'm-1', uploadStatus: 'verified', backupStatus: 'backed_up' },
+          error: null,
+        });
+
+      const fetchSpy1 = vi.fn(async () => new Response(JSON.stringify({ id: 'drv-put-1' }), { status: 200 }));
+      globalThis.fetch = fetchSpy1;
+
+      const file = new File(['abc'], 'diagram.png', { type: 'image/png' });
+      const res1 = await uploadMediaFile({
+        file,
+        scope: 'question_attachment',
+        mediaKind: 'image',
+        versionId: 'ver-1',
+      });
+      expect(res1.mediaId).toBe('m-1');
+      expect(fetchSpy1).toHaveBeenCalledWith(
+        'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=u1',
+        expect.objectContaining({ method: 'PUT' }),
+      );
+      expect(mockInvoke).toHaveBeenNthCalledWith(2, 'media-upload-finalize', {
+        body: { mediaId: 'm-1', driveFileId: 'drv-put-1' },
+        headers: { Authorization: 'Bearer adm-jwt' },
+      });
+
+      // Case 2: Drive PUT returns empty body -> falls back to { mediaId } only
+      vi.clearAllMocks();
+      mockGetSession.mockResolvedValue({
+        data: { session: { access_token: 'adm-jwt', expires_at: futureExp } },
+        error: null,
+      });
+      mockInvoke
+        .mockResolvedValueOnce({
+          data: {
+            mediaId: 'm-2',
+            resumableUploadUrl: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=u2',
+          },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: { mediaId: 'm-2', uploadStatus: 'verified', backupStatus: 'backed_up' },
+          error: null,
+        });
+
+      globalThis.fetch = vi.fn(async () => new Response('', { status: 200 }));
+      const res2 = await uploadMediaFile({
+        file,
+        scope: 'question_attachment',
+        mediaKind: 'image',
+        versionId: 'ver-1',
+      });
+      expect(res2.mediaId).toBe('m-2');
+      expect(mockInvoke).toHaveBeenNthCalledWith(2, 'media-upload-finalize', {
+        body: { mediaId: 'm-2' },
+        headers: { Authorization: 'Bearer adm-jwt' },
+      });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   teacherFetchAttemptReview,
   teacherGrantResubmission,
@@ -12,6 +12,7 @@ import { Alert, Badge, LoadingState, Modal, PageHeader } from '../../components/
 
 export default function TeacherReviewPage() {
   const { attemptId } = useParams();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,6 +50,7 @@ export default function TeacherReviewPage() {
   }, [attemptId]);
 
   async function handleSave(publish) {
+    if (saving) return;
     setError('');
     setSuccess('');
     const maxMarks = data.attempt.practical_versions?.max_marks ?? 0;
@@ -91,7 +93,21 @@ export default function TeacherReviewPage() {
         publish,
         rubric: rubricArray,
       });
-      setSuccess(publish ? 'Evaluation published to student.' : 'Evaluation draft saved.');
+      if (publish) {
+        const studentName = data.attempt?.profiles?.full_name?.trim();
+        const enrollmentNo = data.attempt?.profiles?.enrollment_number?.trim();
+        const studentLabel = studentName
+          ? enrollmentNo
+            ? `${studentName} (${enrollmentNo})`
+            : studentName
+          : enrollmentNo || 'the student';
+        navigate('/teacher/evaluations', {
+          replace: true,
+          state: { toast: `Result published successfully for ${studentLabel}.` },
+        });
+        return;
+      }
+      setSuccess('Evaluation draft saved.');
       await load();
     } catch (err) {
       setError(err.message);
@@ -343,10 +359,10 @@ export default function TeacherReviewPage() {
           </div>
           <div className="vll-sticky-actions">
             <button type="button" className="vll-btn vll-btn-secondary" disabled={saving} onClick={() => handleSave(false)}>
-              Save Draft
+              {saving ? 'Saving…' : 'Save Draft'}
             </button>
             <button type="button" className="vll-btn vll-btn-primary" disabled={saving} onClick={() => handleSave(true)}>
-              Publish Marks &amp; Feedback
+              {saving ? 'Publishing…' : 'Publish Marks & Feedback'}
             </button>
           </div>
         </div>

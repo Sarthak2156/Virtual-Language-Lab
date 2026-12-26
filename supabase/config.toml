@@ -16,3 +16,8 @@ verify_jwt = true
 
 [functions.admin-delete-user]
 verify_jwt = true
+
+[functions.media-access]
+# POST requires valid Supabase JWT (verified via callerClient.auth.getUser + RLS).
+# GET streams authorized media for <img>/<audio>/<video> using short-lived HMAC stream tokens.
+verify_jwt = false

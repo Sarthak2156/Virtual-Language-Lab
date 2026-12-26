@@ -305,15 +305,17 @@ describe('Profile Completion & Profile Management Enhancement', () => {
 
     await screen.findByText('Enrollment No.');
 
-    const bannerTitle = document.querySelector('.vll-portal-banner-title');
-    expect(bannerTitle).toHaveTextContent('Government Polytechnic, Chhatrapati Sambhajinagar');
-    expect(bannerTitle).not.toHaveTextContent(/Student Practical Portal/i);
-    expect(screen.getByText('Role: STUDENT')).toBeInTheDocument();
+    expect(document.querySelector('.vll-portal-banner')).toBeNull();
+    const topbar = document.querySelector('.vll-topbar-compact');
+    expect(topbar).toHaveTextContent('Government Polytechnic, Chhatrapati Sambhajinagar');
+    expect(topbar).not.toHaveTextContent('Virtual Language Lab');
+    expect(document.querySelector('.vll-student-app-title')).toHaveTextContent('Virtual Language Lab');
+    expect(screen.queryByText('Role: STUDENT')).not.toBeInTheDocument();
 
     const statLabels = Array.from(document.querySelectorAll('.vll-stat-label')).map((el) => el.textContent);
     expect(statLabels).toEqual(['Enrollment No.', 'Assigned Practicals']);
     expect(screen.getByText('246009')).toBeInTheDocument();
     expect(screen.queryByText('Submitted Attempts')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Published Results' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Results' })).toBeInTheDocument();
   });
 });

@@ -24,6 +24,9 @@ vi.mock('../../src/lib/api.js', () => ({
   adminSetPracticalArchiveStatus: mockSetArchiveStatus,
   adminDeleteTestPractical: mockDeleteTestPractical,
   adminUpdateAssignmentDueDate: mockUpdateAssignmentDueDate,
+  adminFetchMediaBackupHealth: vi.fn().mockResolvedValue(null),
+  adminCheckDriveHealth: vi.fn(),
+  adminRetryFailedMediaBackups: vi.fn(),
 }));
 
 import AdminPracticalManagementPage from '../../src/features/admin/AdminPracticalManagementPage.jsx';

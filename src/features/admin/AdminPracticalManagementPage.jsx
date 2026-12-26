@@ -2,8 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   adminAssignPractical,
+  adminCheckDriveHealth,
   adminDeleteTestPractical,
+  adminFetchMediaBackupHealth,
   adminFetchPracticalManagement,
+  adminRetryFailedMediaBackups,
   adminSetAssignmentAvailability,
   adminSetPracticalArchiveStatus,
   adminUpdateAssignmentDueDate,
@@ -47,6 +50,48 @@ export default function AdminPracticalManagementPage() {
   const [editError, setEditError] = useState('');
   const [assignForm, setAssignForm] = useState({ practicalId: '', batchId: '', dueAt: '' });
   const [assigning, setAssigning] = useState(false);
+  const [driveChecking, setDriveChecking] = useState(false);
+  const [driveResult, setDriveResult] = useState(null);
+  const [driveError, setDriveError] = useState('');
+  const [backupHealth, setBackupHealth] = useState(null);
+  const [retryingBackups, setRetryingBackups] = useState(false);
+  const [backupNotice, setBackupNotice] = useState('');
+
+  useEffect(() => {
+    adminFetchMediaBackupHealth()
+      .then((health) => setBackupHealth(health))
+      .catch(() => {});
+  }, []);
+
+  async function handleTestDriveConnection() {
+    setDriveChecking(true);
+    setDriveError('');
+    try {
+      const res = await adminCheckDriveHealth();
+      setDriveResult(res);
+    } catch (err) {
+      setDriveResult(null);
+      setDriveError(err.message || 'Unable to check Google Drive connection.');
+    } finally {
+      setDriveChecking(false);
+    }
+  }
+
+  async function handleRetryBackups() {
+    setRetryingBackups(true);
+    setBackupNotice('');
+    setDriveError('');
+    try {
+      const res = await adminRetryFailedMediaBackups();
+      setBackupNotice(`Backup sync completed: ${res.backedUp ?? 0} backed up, ${res.failed ?? 0} failed.`);
+      const health = await adminFetchMediaBackupHealth().catch(() => null);
+      if (health) setBackupHealth(health);
+    } catch (err) {
+      setDriveError(err.message || 'Unable to retry failed backups.');
+    } finally {
+      setRetryingBackups(false);
+    }
+  }
 
   function openEditDueModal(row) {
     setEditTarget(row);
@@ -710,6 +755,73 @@ export default function AdminPracticalManagementPage() {
           </div>
         </form>
       </Modal>
+
+      <div className="vll-card" style={{ marginTop: '1.25rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--color-navy)' }}>
+              Media Storage &amp; Google Drive Status
+            </h2>
+            <p className="vll-hint" style={{ margin: '0.25rem 0 0' }}>
+              Admin-only health check and backup status for practical and student media storage.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="vll-btn vll-btn-secondary vll-btn-sm"
+            disabled={driveChecking}
+            onClick={handleTestDriveConnection}
+          >
+            {driveChecking ? 'Checking…' : 'Test Google Drive Connection'}
+          </button>
+        </div>
+
+        {backupHealth && (
+          <div style={{ marginTop: '0.75rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+            <Badge variant="neutral">Verified Media: {backupHealth.totalVerified ?? 0}</Badge>
+            <Badge variant="success">Backed Up: {backupHealth.backedUp ?? 0}</Badge>
+            <Badge variant="warning">Pending: {backupHealth.pending ?? 0}</Badge>
+            <Badge variant={(backupHealth.failed ?? 0) > 0 ? 'danger' : 'neutral'}>
+              Failed: {backupHealth.failed ?? 0}
+            </Badge>
+            <Badge variant="neutral">Drive Primary: {backupHealth.drivePrimaryCount ?? 0}</Badge>
+            <Badge variant="neutral">Legacy Storage: {backupHealth.legacyStorageCount ?? 0}</Badge>
+            <Badge variant={(backupHealth.missingDriveCount ?? 0) > 0 ? 'warning' : 'neutral'}>
+              Missing Drive: {backupHealth.missingDriveCount ?? 0}
+            </Badge>
+            <Badge variant="neutral">Cleanup Ready: {backupHealth.cleanupCandidateCount ?? 0}</Badge>
+            {((backupHealth.pending ?? 0) > 0 || (backupHealth.failed ?? 0) > 0) && (
+              <button
+                type="button"
+                className="vll-btn vll-btn-secondary vll-btn-sm"
+                disabled={retryingBackups}
+                onClick={handleRetryBackups}
+              >
+                {retryingBackups ? 'Retrying…' : 'Retry Failed Backups'}
+              </button>
+            )}
+          </div>
+        )}
+        <Alert variant="success">{backupNotice}</Alert>
+        <Alert variant="error">{driveError}</Alert>
+
+        {driveResult && (
+          <div style={{ marginTop: '0.85rem', display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center' }}>
+            <Badge variant={driveResult.httpStatus === 200 ? 'success' : 'danger'}>
+              HTTP {driveResult.httpStatus}
+            </Badge>
+            <Badge variant={driveResult.connected ? 'success' : 'danger'}>
+              Connected: {driveResult.connected ? 'Yes' : 'No'}
+            </Badge>
+            <Badge variant={driveResult.folderAccessible ? 'success' : 'danger'}>
+              Folder Accessible: {driveResult.folderAccessible ? 'Yes' : 'No'}
+            </Badge>
+            {driveResult.errorCategory && (
+              <Badge variant="warning">Error Category: {driveResult.errorCategory}</Badge>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

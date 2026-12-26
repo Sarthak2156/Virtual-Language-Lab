@@ -148,6 +148,7 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   line-height: 1.2;
+  min-width: 0;
 }
 
 .vll-brand-title {
@@ -1013,4 +1014,652 @@ a:focus-visible {
   border: 0;
   border-radius: var(--radius-sm);
   margin: 0.5rem 0;
+}
+
+/* Student Dashboard Friendly Experience */
+.vll-student-home {
+  display: grid;
+  gap: 1.15rem;
+}
+
+.vll-student-hero {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1.4rem 1.5rem;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #eef4ff 0%, #e4edff 55%, #f7faff 100%);
+  border: 1px solid #cddcf8;
+  box-shadow: 0 6px 18px rgba(46, 71, 153, 0.08);
+}
+
+.vll-student-hero-content {
+  min-width: 0;
+}
+
+.vll-student-college-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #d5e1f7;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--color-navy-dark);
+  margin-bottom: 0.75rem;
+  max-width: 100%;
+}
+
+.vll-student-college-logo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.vll-student-hero-title {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  color: var(--color-navy-dark);
+  line-height: 1.25;
+}
+
+.vll-student-hero-sub {
+  margin: 0.35rem 0 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--color-navy);
+}
+
+.vll-student-hero-note {
+  margin: 0.45rem 0 0.95rem;
+  color: var(--color-text-secondary);
+  font-size: 0.94rem;
+  max-width: 60ch;
+}
+
+.vll-student-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.vll-student-quick-links .vll-btn {
+  min-height: 44px;
+}
+
+.vll-student-hero-art {
+  width: 200px;
+  max-width: 100%;
+  height: auto;
+  flex-shrink: 0;
+}
+
+.vll-student-card {
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(23, 36, 59, 0.05);
+}
+
+.vll-student-subject-card {
+  border: 1px solid #dbe6f9;
+  border-radius: 12px;
+  padding: 0.85rem 1rem;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+}
+
+.vll-student-mobile-card {
+  border: 1px solid #dbe6f9;
+  border-radius: 12px;
+  padding: 0.95rem;
+  background: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .vll-student-hero {
+    grid-template-columns: 1fr;
+    padding: 1.15rem;
+  }
+
+  .vll-student-hero-art {
+    width: 150px;
+    justify-self: center;
+  }
+}
+
+/* Student App-Style Bell & Bottom Navigation */
+.vll-bell-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transition: background 0.15s ease;
+}
+
+.vll-bell-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  text-decoration: none;
+}
+
+.vll-bell-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  border: 2px solid var(--color-primary);
+}
+
+.vll-student-tasks-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding: 1.25rem 1.4rem;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #cddcf8;
+  box-shadow: 0 6px 20px rgba(46, 71, 153, 0.08);
+}
+
+.vll-shell-student .vll-main {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+
+.vll-student-bottom-nav {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  z-index: 40;
+  width: min(640px, calc(100% - 1.5rem));
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid #d5e1f7;
+  border-radius: 18px;
+  padding: 0.35rem 0.4rem;
+  box-shadow: 0 10px 28px rgba(23, 36, 59, 0.14);
+}
+
+.vll-student-bottom-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 52px;
+  padding: 0.35rem 0.25rem;
+  border-radius: 12px;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vll-student-bottom-link:hover {
+  background: #eef4ff;
+  color: var(--color-navy);
+  text-decoration: none;
+}
+
+.vll-student-bottom-link.active {
+  background: #e4edff;
+  color: var(--color-navy-dark);
+}
+
+.vll-student-bottom-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vll-student-bottom-dot {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ef4444;
+}
+
+@media (max-width: 768px) {
+  .vll-student-bottom-nav {
+    left: 0;
+    transform: none;
+    bottom: 0;
+    width: 100%;
+    border-radius: 16px 16px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding: 0.35rem 0.25rem max(0.45rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* Pale Blush Pink Student Theme */
+.vll-shell-student {
+  background-color: #fdeeee;
+  background-image: linear-gradient(180deg, #fdeeee 0%, #fff7f7 100%);
+}
+
+.vll-shell-student .vll-student-hero {
+  background: linear-gradient(135deg, #ffffff 0%, #f5f8ff 60%, #fff6f6 100%);
+  border: 1px solid #edd6d6;
+}
+
+.vll-shell-student .vll-student-hero-art {
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  border-radius: 14px;
+}
+
+.vll-shell-student .vll-student-tasks-card,
+.vll-shell-student .vll-student-card,
+.vll-shell-student .vll-student-mobile-card,
+.vll-shell-student .vll-student-bottom-nav {
+  border-color: #edd6d6;
+}
+
+@media (max-width: 768px) {
+  .vll-shell-student .vll-student-hero-art {
+    width: 100%;
+    max-width: 280px;
+  }
+}
+
+/* Final Student UI/UX Polish */
+.vll-topbar-compact {
+  min-height: 56px;
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+.vll-student-college-title {
+  font-size: clamp(0.92rem, 2.7vw, 1.12rem);
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.vll-student-app-title {
+  margin: 0.45rem 0 0.65rem;
+  font-size: clamp(1.45rem, 3.2vw, 2rem);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--color-primary);
+}
+
+.vll-student-academic-card {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.55rem;
+  max-width: 100%;
+  padding: 0.55rem 0.85rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff4f6 0%, #f1f6ff 100%);
+  border: 1px solid #e3d6e8;
+  color: var(--color-navy);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.vll-student-stats-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@media (max-width: 359px) {
+  .vll-student-stats-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.vll-progress-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin-top: 0.5rem;
+}
+
+.vll-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-primary);
+  transition: width 0.25s ease;
+}
+
+.vll-student-bottom-badge {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  border: 1.5px solid #ffffff;
+}
+
+.vll-profile-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+/* Student Practical Attempt UI/UX */
+.vll-shell-student-attempt .vll-main {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.vll-attempt-page {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.vll-attempt-header {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.vll-attempt-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+  min-height: 44px;
+  padding: 0 0.35rem 0 0;
+  border: none;
+  background: transparent;
+  color: var(--color-primary);
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.vll-attempt-back-link:hover {
+  text-decoration: underline;
+}
+
+.vll-attempt-title {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.5vw, 1.65rem);
+  color: var(--color-navy-dark);
+  line-height: 1.25;
+}
+
+.vll-attempt-sub {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.9rem;
+}
+
+.vll-attempt-meta {
+  margin: 0.15rem 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.vll-attempt-progress-sticky {
+  position: sticky;
+  top: 56px;
+  z-index: 25;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid #e3d6e8;
+  border-radius: 12px;
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 0.85rem;
+}
+
+.vll-attempt-progress-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+  color: var(--color-navy);
+}
+
+.vll-question-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.vll-question-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--color-navy-dark);
+}
+
+.vll-question-meta {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.vll-question-subtitle {
+  margin-top: 0.15rem;
+  margin-bottom: 0.65rem;
+  font-size: 0.82rem;
+  color: var(--color-text-secondary);
+}
+
+.vll-media-upload-zone {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1.5px dashed #bfd2f2;
+  border-radius: 12px;
+  background: #f8fbff;
+}
+
+.vll-media-upload-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.vll-media-upload-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #e5eeff;
+  color: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.vll-media-upload-title {
+  font-weight: 700;
+  color: var(--color-navy-dark);
+  display: block;
+}
+
+.vll-media-upload-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.vll-media-action-btn {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.vll-media-preview-card {
+  padding: 0.8rem;
+  border: 1px solid #d7e2f5;
+  border-radius: 12px;
+  background: #f9fbff;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.vll-media-preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.vll-media-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.vll-media-preview-video {
+  display: block;
+  width: 100%;
+  max-height: 340px;
+  border-radius: 10px;
+  background: #0f172a;
+}
+
+.vll-attempt-bottom-stack {
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.vll-attempt-bottom-bar {
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid #e3d6e8;
+  box-shadow: 0 -4px 16px rgba(23, 36, 59, 0.06);
+  padding: 0.7rem 0.9rem calc(0.7rem + env(safe-area-inset-bottom));
+  border-radius: 14px 14px 0 0;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.vll-attempt-validation-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: #fff1f2;
+  border: 1px solid #fda4af;
+  color: #9f1239;
+  padding: 0.7rem 0.95rem;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(159, 18, 57, 0.12);
+  animation: vllToastIn 0.2s ease-out;
+}
+
+@keyframes vllToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vll-question-card-error {
+  border-color: #f43f5e !important;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.14);
+}
+
+.vll-question-error-hint {
+  margin: -0.25rem 0 0.55rem;
+  color: #be123c;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.vll-attempt-bottom-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.vll-attempt-bottom-actions .vll-btn {
+  min-height: 44px;
+}
+
+.vll-attempt-toast {
+  background: #ecfdf5;
+  border: 1px solid #16a34a;
+  color: #166534;
+  padding: 0.65rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .vll-attempt-bottom-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
 }

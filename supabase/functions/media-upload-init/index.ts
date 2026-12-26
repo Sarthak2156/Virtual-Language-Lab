@@ -7,6 +7,11 @@ import {
   resolveAllowedOrigin,
 } from '../_shared/http.ts';
 import {
+  type DriveOAuthConfig,
+  createDriveResumableUploadSession,
+  getDriveConfigFromEnv,
+} from '../_shared/googleDrive.ts';
+import {
   MEDIA_SIZE_LIMITS,
   type MediaKind,
   sanitizeOriginalFilename,
@@ -17,6 +22,8 @@ export interface MediaUploadInitDeps {
   isConfigured: () => boolean;
   createCallerClient: (authHeader: string) => any;
   createAdminClient: () => any;
+  getDriveConfig: () => DriveOAuthConfig | null;
+  fetchFn?: typeof fetch;
 }
 
 const VALID_SCOPES = new Set(['question_inline', 'question_attachment', 'student_response']);
@@ -46,6 +53,7 @@ export function createMediaUploadInitHandler(deps: MediaUploadInitDeps) {
       const mediaKind = typeof body.mediaKind === 'string' ? body.mediaKind.trim() : '';
       const fileName = sanitizeOriginalFilename(typeof body.fileName === 'string' ? body.fileName : 'upload');
       const byteSize = Number(body.byteSize);
+      const mimeType = typeof body.mimeType === 'string' ? body.mimeType.trim() : '';
       const versionId = typeof body.versionId === 'string' ? body.versionId.trim() : null;
       const activityId = typeof body.activityId === 'string' ? body.activityId.trim() : null;
       const attemptId = typeof body.attemptId === 'string' ? body.attemptId.trim() : null;
@@ -80,7 +88,6 @@ export function createMediaUploadInitHandler(deps: MediaUploadInitDeps) {
         return jsonResponse({ error: 'Forbidden: active account required.' }, 403, corsHeaders);
       }
 
-      let storagePath = '';
       let resolvedVersionId: string | null = null;
       let resolvedAttemptId: string | null = null;
       let resolvedActivityId: string | null = activityId || null;
@@ -111,7 +118,6 @@ export function createMediaUploadInitHandler(deps: MediaUploadInitDeps) {
         }
 
         resolvedVersionId = version.id;
-        storagePath = `questions/${version.id}/${crypto.randomUUID()}`;
       } else {
         if (profile.role !== 'student' || profile.must_change_password) {
           return jsonResponse({ error: 'Forbidden: active student with updated password required.' }, 403, corsHeaders);
@@ -174,7 +180,11 @@ export function createMediaUploadInitHandler(deps: MediaUploadInitDeps) {
         resolvedVersionId = attempt.practical_version_id;
         resolvedAttemptId = attempt.id;
         resolvedActivityId = activity.id;
-        storagePath = `responses/${attempt.id}/${activity.id}/${crypto.randomUUID()}`;
+      }
+
+      const driveConfig = deps.getDriveConfig();
+      if (!driveConfig) {
+        return jsonResponse({ error: 'Google Drive upload service is not configured.' }, 503, corsHeaders);
       }
 
       const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
@@ -188,7 +198,8 @@ export function createMediaUploadInitHandler(deps: MediaUploadInitDeps) {
           activity_id: resolvedActivityId,
           attempt_id: resolvedAttemptId,
           upload_status: 'initiated',
-          storage_path: storagePath,
+          storage_path: null,
+          storage_state: 'drive_primary',
           backup_status: 'pending',
           original_filename: fileName,
           expires_at: expiresAt,
@@ -200,20 +211,45 @@ export function createMediaUploadInitHandler(deps: MediaUploadInitDeps) {
         return jsonResponse({ error: 'Unable to initialize media upload.' }, 500, corsHeaders);
       }
 
-      const { data: signed, error: signErr } = await adminClient.storage
-        .from('vll-media')
-        .createSignedUploadUrl(storagePath);
+      const subfolderName = scope === 'student_response' ? '02-Student-Submissions' : '01-Questions';
+      const driveFileName = `${inserted.id}_${fileName}`;
+      const sessionRes = await createDriveResumableUploadSession(
+        driveConfig,
+        {
+          subfolderName,
+          fileName: driveFileName,
+          byteSize,
+          mimeType: mimeType || undefined,
+          origin: resolvedOrigin,
+        },
+        deps.fetchFn,
+      );
 
-      if (signErr || !signed?.signedUrl) {
+      if (!sessionRes.ok) {
         await adminClient.from('media_assets').delete().eq('id', inserted.id);
-        return jsonResponse({ error: 'Unable to create signed upload URL.' }, 500, corsHeaders);
+        return jsonResponse(
+          { error: 'Unable to create Google Drive upload session.', errorCategory: sessionRes.errorCategory },
+          503,
+          corsHeaders,
+        );
+      }
+
+      const { error: folderUpdateErr } = await adminClient
+        .from('media_assets')
+        .update({ drive_folder_id: sessionRes.folderId })
+        .eq('id', inserted.id);
+
+      if (folderUpdateErr) {
+        await adminClient.from('media_assets').delete().eq('id', inserted.id);
+        return jsonResponse({ error: 'Unable to persist upload folder metadata.' }, 500, corsHeaders);
       }
 
       return jsonResponse(
         {
           mediaId: inserted.id,
-          signedUploadUrl: signed.signedUrl,
-          token: signed.token ?? null,
+          uploadTarget: 'drive',
+          resumableUploadUrl: sessionRes.resumableUploadUrl,
+          signedUploadUrl: sessionRes.resumableUploadUrl,
           maxBytes,
         },
         200,
@@ -244,6 +280,7 @@ if (typeof Deno !== 'undefined' && typeof Deno.serve === 'function') {
         createClient(supabaseUrl, serviceRoleKey, {
           auth: { persistSession: false, autoRefreshToken: false },
         }),
+      getDriveConfig: getDriveConfigFromEnv,
     }),
   );
 }

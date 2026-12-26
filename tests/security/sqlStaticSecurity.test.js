@@ -7,8 +7,8 @@ const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).so
 const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
 
 describe('V2 SQL Migrations Static Security Audit', () => {
-  it('contains 41 clean ordered V2 migrations', () => {
-    expect(files.length).toBe(41);
+  it('contains 43 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(43);
   });
 
   it('enables RLS on every public application table and revokes anon access', () => {
@@ -226,5 +226,29 @@ describe('V2 SQL Migrations Static Security Audit', () => {
     expect(mig034).toMatch(/revoke all on function public\.admin_get_academic_report\(text, jsonb, text, text, integer, integer\) from public, anon;/i);
     expect(mig034).toMatch(/revoke all on function public\.teacher_get_academic_report\(text, jsonb, text, text, integer, integer\) from public, anon;/i);
     expect(mig034).toMatch(/revoke all on function public\.student_get_academic_report\(jsonb, text, text, integer, integer\) from public, anon;/i);
+
+    const mig035 = fs.readFileSync(
+      path.join(migrationsDir, '20261226040000_v2_drive_primary_media_storage.sql'),
+      'utf8',
+    );
+    expect(mig035).toMatch(/alter table public\.media_assets[\s\S]*?alter column storage_path drop not null/i);
+    expect(mig035).toMatch(/add constraint media_assets_storage_state_check/i);
+    expect(mig035).toMatch(/check \(storage_state in \('staging', 'cached', 'hydrating', 'evicted', 'drive_primary'\)\)/i);
+    expect(mig035).toMatch(/media_assets_storage_state_idx/i);
+    expect(mig035).toMatch(/media_assets_drive_file_idx/i);
+    expect(mig035).not.toMatch(/grant select.*on table public\.media_assets/i);
+    expect(mig035).not.toMatch(/delete from storage\.buckets|drop policy/i);
+
+    const mig036 = fs.readFileSync(
+      path.join(migrationsDir, '20261226050000_v2_media_migration_reporting.sql'),
+      'utf8',
+    );
+    expect(mig036).toMatch(/create or replace function public\.admin_get_media_backup_summary/i);
+    expect(mig036).toMatch(/if not private\.is_admin\(\) then/i);
+    expect(mig036).toMatch(/drivePrimaryCount/i);
+    expect(mig036).toMatch(/legacyStorageCount/i);
+    expect(mig036).toMatch(/missingDriveCount/i);
+    expect(mig036).toMatch(/cleanupCandidateCount/i);
+    expect(mig036).toMatch(/revoke all on function public\.admin_get_media_backup_summary\(\) from public, anon;/i);
   });
 });

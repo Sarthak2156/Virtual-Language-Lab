@@ -1,9 +1,14 @@
 import React from 'react';
 import { getActivityType } from './activityRegistry.js';
-import { Badge } from '../../components/UI.jsx';
 import RichTextContent from '../../components/RichTextContent.jsx';
 import MediaAttachmentsViewer from '../../components/MediaAttachmentsViewer.jsx';
 import StudentMediaAnswerInput from '../../components/StudentMediaAnswerInput.jsx';
+
+const MEDIA_TYPE_LABELS = {
+  image_upload: 'Image Upload',
+  audio_upload: 'Audio Upload / Recording',
+  video_upload: 'Video Upload',
+};
 
 export default function ActivityRenderer({
   activity,
@@ -12,11 +17,14 @@ export default function ActivityRenderer({
   disabled = false,
   attemptId = null,
   onMediaUploadingChange = null,
+  hasError = false,
 }) {
   const def = getActivityType(activity.activity_type);
   const config = activity.config_json ?? {};
   const response = value ?? def?.createEmptyResponse?.() ?? {};
   const isRequired = activity.is_required !== false;
+  const typeLabel = MEDIA_TYPE_LABELS[activity.activity_type] ?? def?.label ?? activity.activity_type;
+  const gradingLabel = activity.grading_mode === 'auto' ? 'Auto-graded' : 'Teacher-graded';
 
   function update(patch) {
     if (disabled) return;
@@ -24,22 +32,22 @@ export default function ActivityRenderer({
   }
 
   return (
-    <div className="vll-card" data-activity-id={activity.id}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-        <div className="vll-actions" style={{ alignItems: 'center' }}>
-          <Badge variant="info">Question {activity.sort_order}</Badge>
-          <Badge variant="neutral">{def?.label ?? activity.activity_type}</Badge>
-          <Badge variant={activity.grading_mode === 'auto' ? 'success' : 'warning'}>
-            {activity.grading_mode === 'auto' ? 'Auto-graded' : 'Teacher-graded'}
-          </Badge>
-          <Badge variant={isRequired ? 'danger' : 'neutral'}>
-            {isRequired ? 'Required' : 'Optional'}
-          </Badge>
-        </div>
-        <span className="vll-hint" style={{ fontWeight: 600 }}>
+    <div className={`vll-card vll-student-card ${hasError ? 'vll-question-card-error' : ''}`} data-activity-id={activity.id}>
+      <div className="vll-question-header">
+        <span className="vll-question-title">Question {activity.sort_order}</span>
+        <span className="vll-question-meta">
           {activity.max_marks} mark{Number(activity.max_marks) === 1 ? '' : 's'}
+          {isRequired ? ' · Required' : ''}
         </span>
       </div>
+      <div className="vll-question-subtitle">
+        {typeLabel} · {gradingLabel}
+      </div>
+      {hasError && (
+        <div className="vll-question-error-hint" role="status">
+          Please answer this required question before submitting.
+        </div>
+      )}
 
       <div style={{ margin: '0.4rem 0 0.5rem', fontWeight: 500 }}>
         <RichTextContent content={activity.prompt} />

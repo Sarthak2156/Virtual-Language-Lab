@@ -25,6 +25,7 @@ vi.mock('../../src/lib/supabaseClient.js', () => ({
 
 import { adminCheckDriveHealth } from '../../src/lib/api.js';
 import AdminDashboardPage from '../../src/features/admin/AdminDashboardPage.jsx';
+import AdminPracticalManagementPage from '../../src/features/admin/AdminPracticalManagementPage.jsx';
 
 afterEach(() => {
   cleanup();
@@ -89,9 +90,27 @@ describe('Admin Google Drive Health Check UI & API', () => {
     });
   });
 
-  it('renders temporary test button on AdminDashboardPage and displays sanitized result', async () => {
+  it('removes staging test wording from AdminDashboardPage and renders Media Storage & Google Drive Status on AdminPracticalManagementPage', async () => {
     mockFrom.mockImplementation(() => ({
       select: () => Promise.resolve({ data: [], error: null }),
+    }));
+
+    render(
+      <MemoryRouter>
+        <AdminDashboardPage />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('Admin Dashboard');
+    expect(screen.queryByText(/Staging Test/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Test Google Drive Connection' })).toBeNull();
+
+    cleanup();
+
+    mockFrom.mockImplementation(() => ({
+      select: () => ({
+        order: () => Promise.resolve({ data: [], error: null }),
+      }),
     }));
     mockGetSession.mockResolvedValue({
       data: { session: { access_token: 'secret-jwt-token', expires_at: 9999999999 } },
@@ -104,7 +123,7 @@ describe('Admin Google Drive Health Check UI & API', () => {
 
     render(
       <MemoryRouter>
-        <AdminDashboardPage />
+        <AdminPracticalManagementPage />
       </MemoryRouter>,
     );
 

@@ -6,12 +6,21 @@ import {
   parseAllowedOrigins,
   resolveAllowedOrigin,
 } from '../_shared/http.ts';
+import {
+  type DriveOAuthConfig,
+  deleteDriveFile,
+  getDriveConfigFromEnv,
+  invalidateDriveAccessToken,
+  refreshDriveAccessToken,
+} from '../_shared/googleDrive.ts';
 
 export interface MediaDeleteDeps {
   allowedOrigin: string;
   isConfigured: () => boolean;
   createCallerClient: (authHeader: string) => any;
   createAdminClient: () => any;
+  getDriveConfig?: () => DriveOAuthConfig | null;
+  fetchFn?: typeof fetch;
 }
 
 export function createMediaDeleteHandler(deps: MediaDeleteDeps) {
@@ -109,7 +118,72 @@ export function createMediaDeleteHandler(deps: MediaDeleteDeps) {
         }
       }
 
-      await adminClient.storage.from('vll-media').remove([asset.storage_path]);
+      let storageDeleted = false;
+      if (asset.storage_path) {
+        const { error: rmErr } = await adminClient.storage.from('vll-media').remove([asset.storage_path]);
+        storageDeleted = !rmErr;
+      }
+
+      let driveDeleted = false;
+      let driveDeleteRequired = false;
+      if (asset.drive_file_id) {
+        const { count: sharedDriveCount } = await adminClient
+          .from('media_assets')
+          .select('*', { count: 'exact', head: true })
+          .eq('drive_file_id', asset.drive_file_id)
+          .neq('id', mediaId);
+
+        if ((sharedDriveCount ?? 0) === 0) {
+          driveDeleteRequired = true;
+          const driveConfig = deps.getDriveConfig?.();
+          if (driveConfig) {
+            for (let tokenTry = 0; tokenTry < 2; tokenTry += 1) {
+              const tok = await refreshDriveAccessToken(driveConfig, deps.fetchFn, {
+                forceRefresh: tokenTry > 0,
+              });
+              if (!tok.ok) break;
+              driveDeleted = await deleteDriveFile(tok.accessToken, asset.drive_file_id, deps.fetchFn);
+              if (driveDeleted) break;
+              invalidateDriveAccessToken(driveConfig);
+            }
+          }
+        }
+      }
+
+      if (driveDeleteRequired && !driveDeleted) {
+        await adminClient
+          .from('media_assets')
+          .update({
+            upload_status: 'rejected',
+            last_backup_error: 'DRIVE_DELETE_FAILED',
+            storage_path: storageDeleted ? null : asset.storage_path,
+            storage_state: storageDeleted ? 'evicted' : asset.storage_state,
+          })
+          .eq('id', mediaId);
+
+        await adminClient.from('audit_logs').insert({
+          actor_id: callerId,
+          action: 'media.delete_pending_drive_cleanup',
+          target_type: 'media_asset',
+          target_id: mediaId,
+          metadata_json: {
+            scope: asset.scope,
+            driveFileId: asset.drive_file_id,
+            storageDeleted,
+          },
+        });
+
+        return jsonResponse(
+          {
+            deleted: false,
+            pendingDriveCleanup: true,
+            error: 'Media removed from active use, but Google Drive cleanup failed and can be retried.',
+          },
+          503,
+          corsHeaders,
+        );
+      }
+
       await adminClient.from('media_assets').delete().eq('id', mediaId);
 
       await adminClient.from('audit_logs').insert({
@@ -117,10 +191,14 @@ export function createMediaDeleteHandler(deps: MediaDeleteDeps) {
         action: 'media.deleted',
         target_type: 'media_asset',
         target_id: mediaId,
-        metadata_json: { scope: asset.scope },
+        metadata_json: {
+          scope: asset.scope,
+          driveDeleted,
+          hadStoragePath: Boolean(asset.storage_path),
+        },
       });
 
-      return jsonResponse({ deleted: true }, 200, corsHeaders);
+      return jsonResponse({ deleted: true, driveDeleted }, 200, corsHeaders);
     } catch {
       return jsonResponse({ error: 'Unable to delete media asset.' }, 500, corsHeaders);
     }
@@ -146,6 +224,7 @@ if (typeof Deno !== 'undefined' && typeof Deno.serve === 'function') {
         createClient(supabaseUrl, serviceRoleKey, {
           auth: { persistSession: false, autoRefreshToken: false },
         }),
+      getDriveConfig: getDriveConfigFromEnv,
     }),
   );
 }

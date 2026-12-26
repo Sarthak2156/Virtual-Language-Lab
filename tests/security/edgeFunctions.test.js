@@ -645,8 +645,8 @@ describe('V2 Edge Function Security Tests', () => {
     expect(inactiveRes.status).toBe(403);
 
     // 5. Active admin healthy check -> 200 and zero secret/token leakage
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => { });
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
 
     const okRes = await handler(postJson({}, { Authorization: 'Bearer jwt' }));
     expect(okRes.status).toBe(200);

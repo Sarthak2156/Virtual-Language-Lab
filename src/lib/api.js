@@ -303,16 +303,18 @@ export async function uploadMediaFile({
     mediaKind,
     fileName: file.name || 'upload',
     byteSize: file.size,
+    mimeType: file.type || '',
     versionId,
     activityId,
     attemptId,
   });
   if (initErr) throw new Error(await extractEdgeFunctionError(initErr, 'media-upload-init'));
-  if (initData?.error || !initData?.signedUploadUrl || !initData?.mediaId) {
+  const uploadUrl = initData?.resumableUploadUrl || initData?.signedUploadUrl;
+  if (initData?.error || !uploadUrl || !initData?.mediaId) {
     throw new Error(initData?.error || 'Unable to initialize media upload.');
   }
 
-  const putRes = await fetch(initData.signedUploadUrl, {
+  const putRes = await fetch(uploadUrl, {
     method: 'PUT',
     headers: {
       'Content-Type': file.type || 'application/octet-stream',
@@ -320,11 +322,24 @@ export async function uploadMediaFile({
     body: file,
   });
   if (!putRes.ok) {
-    throw new Error('File upload to private storage failed. Please try again.');
+    throw new Error('File upload to Google Drive failed. Please try again.');
+  }
+
+  let driveFileId = null;
+  if (typeof putRes.json === 'function') {
+    try {
+      const putJson = await putRes.json();
+      if (typeof putJson?.id === 'string' && putJson.id.trim()) {
+        driveFileId = putJson.id.trim();
+      }
+    } catch {
+      driveFileId = null;
+    }
   }
 
   const { data: finData, error: finErr } = await invokeAuthenticatedFunction(client, 'media-upload-finalize', {
     mediaId: initData.mediaId,
+    ...(driveFileId ? { driveFileId } : {}),
   });
   if (finErr) throw new Error(await extractEdgeFunctionError(finErr, 'media-upload-finalize'));
   if (finData?.error || !finData?.mediaId) {
@@ -387,12 +402,48 @@ export async function adminFetchMediaBackupHealth() {
   const client = ensureClient();
   const { data, error } = await client.rpc('admin_get_media_backup_summary');
   if (error) throw new Error(error.message);
-  return data ?? { totalVerified: 0, backedUp: 0, pending: 0, failed: 0, recentFailures: [] };
+  return (
+    data ?? {
+      totalVerified: 0,
+      backedUp: 0,
+      pending: 0,
+      failed: 0,
+      drivePrimaryCount: 0,
+      driveBackedCount: 0,
+      legacyStorageCount: 0,
+      evictedCount: 0,
+      missingDriveCount: 0,
+      cleanupCandidateCount: 0,
+      recentFailures: [],
+    }
+  );
 }
 
 export async function adminRetryFailedMediaBackups() {
   const client = ensureClient();
   const { data, error } = await invokeAuthenticatedFunction(client, 'media-backup-sync', {});
+  if (error) throw new Error(await extractEdgeFunctionError(error, 'media-backup-sync'));
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+export async function adminVerifyLegacyDriveMedia(limit = 20) {
+  const client = ensureClient();
+  const { data, error } = await invokeAuthenticatedFunction(client, 'media-backup-sync', {
+    action: 'verify_legacy_drive',
+    limit,
+  });
+  if (error) throw new Error(await extractEdgeFunctionError(error, 'media-backup-sync'));
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+export async function adminEvictMigratedStorageCache(limit = 20) {
+  const client = ensureClient();
+  const { data, error } = await invokeAuthenticatedFunction(client, 'media-backup-sync', {
+    action: 'evict_legacy_storage',
+    limit,
+  });
   if (error) throw new Error(await extractEdgeFunctionError(error, 'media-backup-sync'));
   if (data?.error) throw new Error(data.error);
   return data;

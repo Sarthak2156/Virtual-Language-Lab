@@ -9,8 +9,12 @@ import {
 import ActivityRenderer from '../practical-engine/ActivityRenderer.jsx';
 import RichTextContent from '../../components/RichTextContent.jsx';
 import { isResponseProvided } from '../practical-engine/activityRegistry.js';
-import { formatDateTime } from '../../lib/validation.js';
-import { Alert, Badge, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
+import {
+  formatAttemptStatusLabel,
+  formatDateTime,
+  formatPracticalDisplayTitle,
+} from '../../lib/validation.js';
+import { Alert, Badge, LoadingState, Modal } from '../../components/UI.jsx';
 
 export default function StudentPracticalRunnerPage() {
   const { assignmentId } = useParams();
@@ -20,9 +24,14 @@ export default function StudentPracticalRunnerPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [uploadingMediaMap, setUploadingMediaMap] = useState({});
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [draftToast, setDraftToast] = useState('');
+  const [validationToast, setValidationToast] = useState('');
+  const [highlightedActivityId, setHighlightedActivityId] = useState(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const hasActiveMediaUpload = Object.keys(uploadingMediaMap).length > 0;
 
   async function load() {
@@ -35,6 +44,7 @@ export default function StudentPracticalRunnerPage() {
         map[r.activity_id] = r.response_json;
       }
       setDrafts(map);
+      setHasUnsavedChanges(false);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -45,9 +55,25 @@ export default function StudentPracticalRunnerPage() {
   useEffect(() => {
     setDrafts({});
     setData(null);
+    setHasUnsavedChanges(false);
+    setDraftToast('');
+    setValidationToast('');
+    setHighlightedActivityId(null);
     setLoading(true);
     load();
   }, [assignmentId]);
+
+  useEffect(() => {
+    if (!draftToast) return undefined;
+    const timer = setTimeout(() => setDraftToast(''), 3500);
+    return () => clearTimeout(timer);
+  }, [draftToast]);
+
+  useEffect(() => {
+    if (!validationToast) return undefined;
+    const timer = setTimeout(() => setValidationToast(''), 5000);
+    return () => clearTimeout(timer);
+  }, [validationToast]);
 
   async function handleStartOrResubmit() {
     setError(''); setSuccess(''); setBusy(true);
@@ -63,8 +89,8 @@ export default function StudentPracticalRunnerPage() {
   }
 
   async function handleSaveDrafts() {
-    if (!data?.activeAttempt) return;
-    setError(''); setSuccess(''); setBusy(true);
+    if (!data?.activeAttempt || busy) return;
+    setError(''); setSuccess(''); setDraftToast(''); setBusy(true);
     try {
       for (const act of data.activities) {
         if (drafts[act.id] !== undefined) {
@@ -75,7 +101,8 @@ export default function StudentPracticalRunnerPage() {
           });
         }
       }
-      setSuccess('Draft responses saved.');
+      setHasUnsavedChanges(false);
+      setDraftToast('Draft saved successfully');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -84,9 +111,9 @@ export default function StudentPracticalRunnerPage() {
   }
 
   async function executeSubmit() {
-    if (!data?.activeAttempt) return;
+    if (!data?.activeAttempt || busy) return;
     setConfirmSubmitOpen(false);
-    setError(''); setSuccess(''); setBusy(true);
+    setError(''); setSuccess(''); setDraftToast(''); setBusy(true);
     try {
       for (const act of data.activities) {
         if (drafts[act.id] !== undefined) {
@@ -98,6 +125,7 @@ export default function StudentPracticalRunnerPage() {
         }
       }
       await studentSubmitAttempt(data.activeAttempt.id);
+      setHasUnsavedChanges(false);
       navigate(`/student/practicals/${assignmentId}/status`, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -109,12 +137,32 @@ export default function StudentPracticalRunnerPage() {
   function handleSubmit() {
     if (!data?.activeAttempt || hasActiveMediaUpload) return;
     setError('');
-    for (const act of data.activities ?? []) {
-      if (act.is_required !== false && !isResponseProvided(act, drafts[act.id])) {
-        setError(`Question #${act.sort_order} is required. Please provide an answer before submitting.`);
-        return;
+    setDraftToast('');
+    const allActivities = data.activities ?? [];
+    const requiredActivities = allActivities.filter((act) => act.is_required !== false);
+    const missingRequired = requiredActivities.filter((act) => !isResponseProvided(act, drafts[act.id]));
+
+    if (missingRequired.length > 0) {
+      const anyProvided = allActivities.some((act) => isResponseProvided(act, drafts[act.id]));
+      let msg;
+      if (!anyProvided && requiredActivities.length > 1) {
+        msg = 'Please answer the required questions before submitting.';
+      } else if (missingRequired.length === 1) {
+        msg = `Please complete Question ${missingRequired[0].sort_order} before submitting.`;
+      } else {
+        msg = `${missingRequired.length} required questions are still unanswered.`;
       }
+      setValidationToast(msg);
+      setHighlightedActivityId(missingRequired[0].id);
+      const targetEl = typeof document !== 'undefined'
+        ? document.querySelector(`[data-activity-id="${missingRequired[0].id}"]`)
+        : null;
+      targetEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      return;
     }
+
+    setValidationToast('');
+    setHighlightedActivityId(null);
     setConfirmSubmitOpen(true);
   }
 
@@ -132,13 +180,45 @@ export default function StudentPracticalRunnerPage() {
     return <LoadingState message="Loading submission status…" />;
   }
 
+  const displayTitle = formatPracticalDisplayTitle(version?.title ?? assignment.practicals?.title);
+  const metadataParts = [];
+  if (assignment.due_at) metadataParts.push(`Due ${formatDateTime(assignment.due_at)}`);
+  if (activeAttempt) {
+    metadataParts.push(`Attempt #${activeAttempt.attempt_number}`);
+    const statusText = formatAttemptStatusLabel(activeAttempt.status);
+    if (statusText) metadataParts.push(statusText);
+    if (activeAttempt.is_late) metadataParts.push('Late');
+  }
+
+  function handleBackClick() {
+    if (hasUnsavedChanges && isDraftEditable) {
+      setConfirmLeaveOpen(true);
+      return;
+    }
+    navigate('/student/tasks');
+  }
+
   return (
-    <div>
-      <PageHeader
-        title={`#${assignment.practicals?.number}: ${version?.title ?? assignment.practicals?.title}`}
-        subtitle={`${assignment.subjects?.code} — ${assignment.subjects?.name} · v${version?.version_number} · ${version?.max_marks} marks`}
-        actions={<Link to="/student" className="vll-btn vll-btn-secondary vll-btn-sm">Back to Dashboard</Link>}
-      />
+    <div className="vll-attempt-page">
+      <div className="vll-attempt-header">
+        <button type="button" className="vll-attempt-back-link" onClick={handleBackClick}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 12H5" />
+            <path d="M12 19l-7-7 7-7" />
+          </svg>
+          <span>Back</span>
+        </button>
+        <h1 className="vll-attempt-title">
+          #{assignment.practicals?.number}: {displayTitle}
+        </h1>
+        <p className="vll-attempt-sub">
+          {assignment.subjects?.code} — {assignment.subjects?.name} · {version?.max_marks} marks
+          {version?.practical_type ? ` · ${formatAttemptStatusLabel(version.practical_type)}` : ''}
+        </p>
+        {metadataParts.length > 0 && (
+          <p className="vll-attempt-meta">{metadataParts.join(' · ')}</p>
+        )}
+      </div>
 
       <Alert variant="error">{error}</Alert>
       <Alert variant="success">{success}</Alert>
@@ -148,48 +228,40 @@ export default function StudentPracticalRunnerPage() {
         </Alert>
       )}
 
-      <div className="vll-card">
-        <div className="vll-actions" style={{ marginBottom: '0.6rem', alignItems: 'center' }}>
-          <Badge variant="info">{version?.practical_type}</Badge>
-          {assignment.due_at && <Badge variant="warning">Due: {formatDateTime(assignment.due_at)}</Badge>}
-          {activeAttempt && (
-            <Badge variant={activeAttempt.status === 'evaluated' ? 'success' : activeAttempt.status === 'submitted' ? 'warning' : 'info'}>
-              Attempt #{activeAttempt.attempt_number}: {activeAttempt.status}
-            </Badge>
-          )}
-          {activeAttempt?.is_late && <Badge variant="danger">Late</Badge>}
-        </div>
-        {version?.description && (
-          <div style={{ margin: '0.35rem 0' }}>
-            <RichTextContent content={version.description} />
-          </div>
-        )}
-        {version?.instructions && (
-          <div style={{ background: 'var(--color-bg-subtle)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', marginTop: '0.5rem' }}>
-            <strong>Instructions:</strong>
-            <div style={{ marginTop: '0.25rem' }}>
-              <RichTextContent content={version.instructions} />
+      {(version?.description || version?.instructions || !activeAttempt || (activeAttempt && !isDraftEditable && isAvailable && hasResubmissionPermission && !isSingleAttempt)) && (
+        <div className="vll-card vll-student-card">
+          {version?.description && (
+            <div style={{ margin: '0.2rem 0' }}>
+              <RichTextContent content={version.description} />
             </div>
-          </div>
-        )}
+          )}
+          {version?.instructions && (
+            <div style={{ background: 'var(--color-bg-subtle)', padding: '0.75rem', borderRadius: 'var(--radius-sm)', marginTop: '0.5rem' }}>
+              <strong>Instructions:</strong>
+              <div style={{ marginTop: '0.25rem' }}>
+                <RichTextContent content={version.instructions} />
+              </div>
+            </div>
+          )}
 
-        {!activeAttempt && isAvailable && (
-          <div style={{ marginTop: '1rem' }}>
-            <button type="button" className="vll-btn vll-btn-primary" disabled={busy} onClick={handleStartOrResubmit}>
-              {busy ? 'Starting…' : 'Start Practical'}
-            </button>
-          </div>
-        )}
+          {!activeAttempt && isAvailable && (
+            <div style={{ marginTop: '1rem' }}>
+              <button type="button" className="vll-btn vll-btn-primary" disabled={busy} onClick={handleStartOrResubmit}>
+                {busy ? 'Starting…' : 'Start Practical'}
+              </button>
+            </div>
+          )}
 
-        {activeAttempt && !isDraftEditable && isAvailable && hasResubmissionPermission && !isSingleAttempt && (
-          <div style={{ marginTop: '1rem' }}>
-            <Alert variant="warning">Your teacher has granted one resubmission opportunity.</Alert>
-            <button type="button" className="vll-btn vll-btn-primary" disabled={busy} onClick={handleStartOrResubmit}>
-              Start Resubmission Attempt
-            </button>
-          </div>
-        )}
-      </div>
+          {activeAttempt && !isDraftEditable && isAvailable && hasResubmissionPermission && !isSingleAttempt && (
+            <div style={{ marginTop: '1rem' }}>
+              <Alert variant="warning">Your teacher has granted one resubmission opportunity.</Alert>
+              <button type="button" className="vll-btn vll-btn-primary" disabled={busy} onClick={handleStartOrResubmit}>
+                Start Resubmission Attempt
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {evaluation && (
         <div className="vll-card" style={{ borderColor: 'var(--color-success-border)', background: 'var(--color-success-bg)' }}>
@@ -201,18 +273,20 @@ export default function StudentPracticalRunnerPage() {
       )}
 
       {activeAttempt && (
-        <div style={{ marginTop: '1rem' }}>
+        <div style={{ marginTop: '0.75rem' }}>
           {activities.length > 0 && (() => {
             const answeredCount = activities.filter((act) => isResponseProvided(act, drafts[act.id])).length;
             const pct = Math.round((answeredCount / activities.length) * 100);
             return (
-              <div className="vll-card" style={{ padding: '0.85rem 1.1rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.88rem', marginBottom: '0.4rem' }}>
-                  <strong>Progress</strong>
-                  <span>{answeredCount} of {activities.length} questions answered ({pct}%)</span>
+              <div className="vll-attempt-progress-sticky" role="region" aria-label="Question progress">
+                <div className="vll-attempt-progress-row">
+                  <span>
+                    <strong>Progress</strong> · {answeredCount} of {activities.length} questions answered
+                  </span>
+                  <strong>{pct}%</strong>
                 </div>
-                <div style={{ height: '8px', background: 'var(--color-bg-subtle)', borderRadius: '9999px', overflow: 'hidden', border: '1px solid var(--color-border)' }}>
-                  <div style={{ width: `${pct}%`, height: '100%', background: 'var(--color-primary)', transition: 'width 0.2s ease' }} />
+                <div className="vll-progress-track" style={{ marginTop: '0.35rem', height: '7px' }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="vll-progress-fill" style={{ width: `${pct}%` }} />
                 </div>
               </div>
             );
@@ -224,7 +298,15 @@ export default function StudentPracticalRunnerPage() {
               attemptId={activeAttempt.id}
               value={drafts[act.id]}
               disabled={!isDraftEditable || busy}
-              onChange={(val) => setDrafts((prev) => ({ ...prev, [act.id]: val }))}
+              hasError={highlightedActivityId === act.id}
+              onChange={(val) => {
+                setHasUnsavedChanges(true);
+                if (highlightedActivityId === act.id && isResponseProvided(act, val)) {
+                  setHighlightedActivityId(null);
+                  setValidationToast('');
+                }
+                setDrafts((prev) => ({ ...prev, [act.id]: val }));
+              }}
               onMediaUploadingChange={(activityId, isUp) =>
                 setUploadingMediaMap((prev) => {
                   if (Boolean(prev[activityId]) === isUp) return prev;
@@ -238,26 +320,45 @@ export default function StudentPracticalRunnerPage() {
           ))}
 
           {isDraftEditable && (
-            <div className="vll-card">
+            <>
               {isSingleAttempt && (
                 <Alert variant="warning">
                   This practical allows only one final submission. Once submitted, your answers cannot be changed. Please review your responses carefully before submitting.
                 </Alert>
               )}
-              {hasActiveMediaUpload && (
-                <div className="vll-hint" role="status" style={{ marginBottom: '0.6rem' }}>
-                  Media upload in progress… Please wait before submitting.
+              <div className="vll-attempt-bottom-stack">
+                {validationToast && (
+                  <div className="vll-attempt-validation-toast" role="alert" aria-live="assertive">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                      <line x1="12" y1="9" x2="12" y2="13" />
+                      <line x1="12" y1="17" x2="12.01" y2="17" />
+                    </svg>
+                    <span>{validationToast}</span>
+                  </div>
+                )}
+                {draftToast && (
+                  <div className="vll-attempt-toast" role="status" aria-live="polite">
+                    {draftToast}
+                  </div>
+                )}
+                <div className="vll-attempt-bottom-bar">
+                  {hasActiveMediaUpload && (
+                    <div className="vll-hint" role="status" style={{ width: '100%', margin: 0 }}>
+                      Media upload in progress… Please wait before submitting.
+                    </div>
+                  )}
+                  <div className="vll-attempt-bottom-actions">
+                    <button type="button" className="vll-btn vll-btn-secondary" disabled={busy || hasActiveMediaUpload} onClick={handleSaveDrafts}>
+                      {busy ? 'Saving…' : 'Save Draft'}
+                    </button>
+                    <button type="button" className="vll-btn vll-btn-primary" disabled={busy || hasActiveMediaUpload} onClick={handleSubmit}>
+                      {busy ? 'Submitting…' : 'Submit Practical'}
+                    </button>
+                  </div>
                 </div>
-              )}
-              <div className="vll-actions">
-                <button type="button" className="vll-btn vll-btn-secondary" disabled={busy || hasActiveMediaUpload} onClick={handleSaveDrafts}>
-                  {busy ? 'Saving…' : 'Save Draft'}
-                </button>
-                <button type="button" className="vll-btn vll-btn-primary" disabled={busy || hasActiveMediaUpload} onClick={handleSubmit}>
-                  {busy ? 'Submitting…' : 'Submit Practical'}
-                </button>
               </div>
-            </div>
+            </>
           )}
         </div>
       )}
@@ -312,6 +413,22 @@ export default function StudentPracticalRunnerPage() {
             </button>
             <button type="button" className="vll-btn vll-btn-primary" disabled={busy} onClick={executeSubmit}>
               {busy ? 'Submitting…' : 'Confirm & Submit'}
+            </button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal open={confirmLeaveOpen} title="Unsaved Changes" onClose={() => setConfirmLeaveOpen(false)}>
+        <div style={{ display: 'grid', gap: '0.85rem' }}>
+          <Alert variant="warning">
+            You have unsaved changes. Leave this page without saving your draft?
+          </Alert>
+          <div className="vll-actions" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="vll-btn vll-btn-secondary" onClick={() => setConfirmLeaveOpen(false)}>
+              Stay Here
+            </button>
+            <button type="button" className="vll-btn vll-btn-primary" onClick={() => navigate('/student/tasks')}>
+              Leave Without Saving
             </button>
           </div>
         </div>

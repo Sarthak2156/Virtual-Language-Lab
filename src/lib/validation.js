@@ -50,6 +50,31 @@ export function formatDateTime(value) {
   });
 }
 
+export function formatPracticalDisplayTitle(rawTitle) {
+  return String(rawTitle ?? '').replace(/FianlCheckUp/gi, 'Final Check-Up');
+}
+
+export function formatAttemptStatusLabel(status) {
+  const normalized = String(status ?? '').trim().toLowerCase();
+  if (normalized === 'in_progress') return 'In Progress';
+  if (normalized === 'submitted') return 'Submitted';
+  if (normalized === 'evaluated') return 'Evaluated';
+  if (!normalized) return '';
+  return normalized
+    .split('_')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+export function formatFileSize(bytes) {
+  const size = Number(bytes);
+  if (!Number.isFinite(size) || size <= 0) return '';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export async function extractEdgeFunctionError(error, functionName) {
   if (!error) return 'Unexpected error.';
   try {

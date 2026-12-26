@@ -167,15 +167,31 @@ describe('Generic Practical Engine & Multi-Question Teacher Evaluation', () => {
     expect(screen.queryByText(/Your Assigned Scenario/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/answer_key/i)).not.toBeInTheDocument();
 
-    // Missing required Q1 blocks submit
-    fireEvent.click(screen.getByRole('button', { name: /Submit Practical/i }));
-    await screen.findByText(/Question #1 is required/i);
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
 
-    // Answer required Q1, Q2, Q3; leave optional Q4 empty
+    // 1. Blank practical blocks submit with bottom toast and highlights Q1
+    fireEvent.click(screen.getByRole('button', { name: /Submit Practical/i }));
+    await screen.findByText('Please answer the required questions before submitting.');
+    expect(scrollSpy).toHaveBeenCalled();
+    expect(document.querySelector('[data-activity-id="q1"]')).toHaveClass('vll-question-card-error');
+
+    // 2. Answer Q1 -> 2 required questions still unanswered (Q2, Q3)
     fireEvent.click(screen.getByLabelText('Dear Hiring Manager,'));
+    fireEvent.click(screen.getByRole('button', { name: /Submit Practical/i }));
+    await screen.findByText('2 required questions are still unanswered.');
+    expect(document.querySelector('[data-activity-id="q2"]')).toHaveClass('vll-question-card-error');
+
+    // 3. Answer Q2 -> 1 required question left (Q3)
     fireEvent.click(screen.getByLabelText('Title'));
     fireEvent.click(screen.getByLabelText('Executive Summary'));
+    fireEvent.click(screen.getByRole('button', { name: /Submit Practical/i }));
+    await screen.findByText('Please complete Question 3 before submitting.');
+    expect(document.querySelector('[data-activity-id="q3"]')).toHaveClass('vll-question-card-error');
+
+    // 4. Answer Q3 (leave optional Q4 empty) -> highlight clears and submit succeeds
     fireEvent.change(screen.getByLabelText(/Short Answer/i), { target: { value: 'Application for Lab Role' } });
+    expect(document.querySelector('[data-activity-id="q3"]')).not.toHaveClass('vll-question-card-error');
 
     fireEvent.click(screen.getByRole('button', { name: /Submit Practical/i }));
     await screen.findByText(/Confirm Final Submission/i);
@@ -468,5 +484,55 @@ describe('Generic Practical Engine & Multi-Question Teacher Evaluation', () => {
     await screen.findAllByText(/#2: Technical Communication/i);
     expect(screen.getAllByText('16 / 20').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Well structured.').length).toBeGreaterThan(0);
+  });
+
+  it('navigates to /teacher/evaluations with student name and enrollment toast on publish, and stays on page on failure', async () => {
+    api.teacherFetchAttemptReview.mockResolvedValue({
+      attempt: {
+        id: 'att-pub-1',
+        practical_assignment_id: 'pa-1',
+        student_id: 'stu-1',
+        status: 'submitted',
+        submitted_at: '2026-12-21T10:00:00Z',
+        profiles: { full_name: 'Aarav Kulkarni', enrollment_number: 'CO24001' },
+        practical_assignments: {
+          subjects: { code: 'TC201', name: 'Technical Communication' },
+          practicals: { number: 2, title: 'Technical Communication' },
+        },
+        practical_versions: { version_number: 1, max_marks: 4, config_json: {} },
+      },
+      activities: [activitiesFixture[0], activitiesFixture[1]],
+      responses: [
+        { activity_id: 'q1', response_json: { selectedOptionId: 'b' }, is_correct: true, auto_marks: 2 },
+        { activity_id: 'q2', response_json: { selectedOptionIds: ['a', 'b'] }, is_correct: true, auto_marks: 2 },
+      ],
+      evaluation: null,
+      rubricScores: [],
+      permissions: [],
+      attemptHistory: [],
+      rubricCriteriaByActivity: {},
+      answerKeysByActivity: {},
+    });
+
+    api.teacherSaveEvaluation.mockRejectedValueOnce(new Error('Publish failed'));
+
+    render(
+      <MemoryRouter initialEntries={['/teacher/attempts/att-pub-1']}>
+        <Routes>
+          <Route path="/teacher/attempts/:attemptId" element={<TeacherReviewPage />} />
+          <Route path="/teacher/evaluations" element={<div>Evaluations Queue Page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/Submitted Responses/i);
+    fireEvent.click(screen.getByRole('button', { name: /Publish Marks & Feedback/i }));
+    await screen.findByText('Publish failed');
+    expect(screen.queryByText('Evaluations Queue Page')).toBeNull();
+
+    api.teacherSaveEvaluation.mockResolvedValueOnce({ id: 'ev-pub-1', is_published: true });
+    fireEvent.click(screen.getByRole('button', { name: /Publish Marks & Feedback/i }));
+
+    await screen.findByText('Evaluations Queue Page');
   });
 });

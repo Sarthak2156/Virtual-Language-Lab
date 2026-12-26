@@ -209,7 +209,15 @@ export default function AppRouter() {
             path="/student"
             element={
               <RequireRole roles={['student']}>
-                <PortalLayout><StudentDashboardPage /></PortalLayout>
+                <PortalLayout><StudentDashboardPage section="home" /></PortalLayout>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/student/tasks"
+            element={
+              <RequireRole roles={['student']}>
+                <PortalLayout><StudentDashboardPage section="tasks" /></PortalLayout>
               </RequireRole>
             }
           />

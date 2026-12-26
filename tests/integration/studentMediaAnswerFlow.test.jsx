@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import PortalLayout from '../../src/components/PortalLayout.jsx';
 import StudentPracticalRunnerPage from '../../src/features/student/StudentPracticalRunnerPage.jsx';
 import ActivityRenderer from '../../src/features/practical-engine/ActivityRenderer.jsx';
 import ActivityReviewRenderer from '../../src/features/practical-engine/ActivityReviewRenderer.jsx';
@@ -9,7 +10,20 @@ import TeacherReviewPage from '../../src/features/teacher/TeacherReviewPage.jsx'
 import * as api from '../../src/lib/api.js';
 
 vi.mock('../../src/features/auth/AuthContext.jsx', () => ({
-  useAuth: () => ({ profile: { id: 'stu-1', role: 'student' } }),
+  useAuth: () => ({
+    profile: {
+      id: 'stu-1',
+      role: 'student',
+      full_name: 'Aarav Patil',
+      first_name: 'Aarav',
+      surname: 'Patil',
+      enrollment_number: '246009',
+      branch: 'CO',
+      is_active: true,
+      profile_completed: true,
+    },
+    logout: vi.fn(),
+  }),
 }));
 
 vi.mock('../../src/lib/api.js', async () => {
@@ -19,6 +33,7 @@ vi.mock('../../src/lib/api.js', async () => {
     studentFetchPracticalWorkspace: vi.fn(),
     studentSaveResponse: vi.fn(),
     studentSubmitAttempt: vi.fn(),
+    fetchNotifications: vi.fn(),
     uploadMediaFile: vi.fn(),
     resolveMediaAccessUrls: vi.fn(),
     deleteStudentResponseMedia: vi.fn(),
@@ -128,11 +143,12 @@ describe('Phase 3B.2 Step 2: Student Media Answer Upload UI', () => {
     const vidInput = container.querySelector('#media-act-vid');
     expect(imgInput).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp');
     expect(audInput).toHaveAttribute('accept', 'audio/mpeg,audio/mp4,audio/wav,audio/webm,audio/ogg');
-    expect(vidInput).toHaveAttribute('accept', 'video/mp4,video/webm,video/quicktime');
+    expect(vidInput).toHaveAttribute('accept', 'video/mp4,video/webm');
 
     // Required check blocks submit when image_upload is empty
     fireEvent.click(screen.getByRole('button', { name: 'Submit Practical' }));
-    expect(screen.getByText(/Question #1 is required/i)).toBeInTheDocument();
+    expect(screen.getByText('Please complete Question 1 before submitting.')).toBeInTheDocument();
+    expect(container.querySelector('[data-activity-id="act-img"]')).toHaveClass('vll-question-card-error');
     expect(api.studentSubmitAttempt).not.toHaveBeenCalled();
 
     // Upload image
@@ -161,6 +177,7 @@ describe('Phase 3B.2 Step 2: Student Media Answer Upload UI', () => {
           mediaKind: 'image',
           mimeType: 'image/png',
           fileName: 'notes.png',
+          fileSize: 4,
         },
       });
     });
@@ -260,6 +277,7 @@ describe('Phase 3B.2 Step 2: Student Media Answer Upload UI', () => {
           mediaKind: 'image',
           mimeType: 'image/png',
           fileName: 'second.png',
+          fileSize: 2,
         },
       });
       expect(api.deleteStudentResponseMedia).toHaveBeenCalledWith({ mediaId: oldId });
@@ -513,5 +531,72 @@ describe('Phase 3B.2 Step 3: Teacher Media Answer Review', () => {
         }),
       );
     });
+  });
+
+  it('hides bottom nav during active attempt, formats title/metadata, shows sticky progress, simplified headers, Record Audio fallback, and Save Draft toast', async () => {
+    api.studentFetchPracticalWorkspace.mockResolvedValue(
+      buildWorkspace({
+        assignment: {
+          id: 'pa-media-1',
+          is_open: true,
+          due_at: '2027-01-29T16:43:00Z',
+          practicals: { number: 8, title: 'FianlCheckUp' },
+          subjects: { code: 'ENG101', name: 'Communication Skills' },
+          practical_versions: {
+            version_number: 1,
+            practical_type: 'mixed',
+            max_marks: 15,
+            description: '',
+            instructions: '',
+            config_json: {},
+          },
+        },
+      }),
+    );
+    api.studentSaveResponse.mockResolvedValue({});
+    api.fetchNotifications.mockResolvedValue(
+      Array.from({ length: 11 }, (_, idx) => ({ id: `n-${idx}`, is_read: false })),
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/student/practicals/pa-media-1']}>
+        <Routes>
+          <Route path="/student/practicals/:assignmentId" element={<PortalLayout><StudentPracticalRunnerPage /></PortalLayout>} />
+          <Route path="/student/tasks" element={<PortalLayout><div>Tasks Screen</div></PortalLayout>} />
+          <Route path="/notifications" element={<PortalLayout><div>Notifications Screen</div></PortalLayout>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText('#8: Final Check-Up');
+    expect(screen.queryByRole('navigation', { name: 'Student navigation' })).not.toBeInTheDocument();
+    const attemptBell = await screen.findByRole('link', { name: 'Notifications (11 unread)' });
+    expect(attemptBell).toHaveTextContent('9+');
+    expect(document.querySelector('.vll-topbar-compact')).toHaveTextContent('Government Polytechnic, Chhatrapati Sambhajinagar');
+    expect(screen.getByText(/Attempt #1 · In Progress/i)).toBeInTheDocument();
+    expect(screen.queryByText(/in_progress/)).not.toBeInTheDocument();
+
+    expect(screen.getByText('Question 1')).toBeInTheDocument();
+    expect(screen.getByText('5 marks · Required')).toBeInTheDocument();
+    expect(screen.getByText('Image Upload · Teacher-graded')).toBeInTheDocument();
+    expect(screen.getByText('Audio Upload / Recording · Teacher-graded')).toBeInTheDocument();
+    expect(screen.getByText('Video Upload · Teacher-graded')).toBeInTheDocument();
+
+    // Record Audio fallback when MediaRecorder is not available in test env
+    fireEvent.click(screen.getByRole('button', { name: 'Record Audio' }));
+    await screen.findByText(/Audio recording is not supported in this browser/i);
+
+    // Save Draft shows toast only after save
+    fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }));
+    await screen.findByText('Draft saved successfully');
+
+    // Back restores student bottom nav on /student/tasks
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByText('Tasks Screen');
+    expect(screen.getByRole('navigation', { name: 'Student navigation' })).toBeInTheDocument();
+
+    // Clicking header bell navigates to Notifications
+    fireEvent.click(screen.getByRole('link', { name: 'Notifications (11 unread)' }));
+    await screen.findByText('Notifications Screen');
   });
 });
