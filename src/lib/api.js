@@ -14,33 +14,67 @@ function ensureClient() {
   return supabase;
 }
 
+let inFlightRefreshPromise = null;
+
+async function refreshAccessTokenOnce(client) {
+  if (!inFlightRefreshPromise) {
+    inFlightRefreshPromise = (async () => {
+      try {
+        const { data: refreshed, error: refreshErr } = await client.auth.refreshSession();
+        if (refreshErr || !refreshed?.session?.access_token) {
+          throw new Error('Your session has expired. Please sign out and sign in again.');
+        }
+        return refreshed.session.access_token;
+      } finally {
+        inFlightRefreshPromise = null;
+      }
+    })();
+  }
+  return inFlightRefreshPromise;
+}
+
 async function getAccessToken(client) {
   const { data: sessionData, error: sessionErr } = await client.auth.getSession();
   if (sessionErr) {
     throw new Error('Unable to read your login session. Please sign in again.');
   }
 
-  let session = sessionData?.session ?? null;
+  const session = sessionData?.session ?? null;
   const nowSec = Math.floor(Date.now() / 1000);
-  if (!session?.access_token || (session.expires_at && session.expires_at <= nowSec + 30)) {
-    const { data: refreshed, error: refreshErr } = await client.auth.refreshSession();
-    if (!refreshErr && refreshed?.session?.access_token) {
-      session = refreshed.session;
-    }
+  const isMissingOrExpiring =
+    !session?.access_token ||
+    (session.expires_at != null && Number(session.expires_at) <= nowSec + 30);
+
+  if (isMissingOrExpiring) {
+    return refreshAccessTokenOnce(client);
   }
 
-  if (!session?.access_token) {
-    throw new Error('Your session has expired. Please sign out and sign in again.');
-  }
   return session.access_token;
+}
+
+function isHttp401Error(err) {
+  if (!err) return false;
+  return Number(err?.context?.status ?? err?.status ?? 0) === 401;
 }
 
 async function invokeAuthenticatedFunction(client, functionName, body) {
   const accessToken = await getAccessToken(client);
-  return client.functions.invoke(functionName, {
+  const firstResult = await client.functions.invoke(functionName, {
     body,
     headers: {
       Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!isHttp401Error(firstResult?.error)) {
+    return firstResult;
+  }
+
+  const refreshedToken = await refreshAccessTokenOnce(client);
+  return client.functions.invoke(functionName, {
+    body,
+    headers: {
+      Authorization: `Bearer ${refreshedToken}`,
     },
   });
 }
@@ -208,6 +242,158 @@ export async function adminResetPassword({ userId, tempPassword, requestId = nul
     requestId,
   });
   if (error) throw new Error(await extractEdgeFunctionError(error, 'admin-reset-password'));
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+export async function adminCheckDriveHealth() {
+  const client = ensureClient();
+  const { data, error } = await invokeAuthenticatedFunction(client, 'drive-health-check', {});
+
+  if (!error) {
+    return {
+      httpStatus: 200,
+      connected: Boolean(data?.connected),
+      folderAccessible: Boolean(data?.folderAccessible),
+      errorCategory: typeof data?.errorCategory === 'string' ? data.errorCategory : null,
+    };
+  }
+
+  const ctx = error?.context;
+  const httpStatus = typeof ctx?.status === 'number' ? ctx.status : 500;
+  let parsed = null;
+  if (ctx && typeof ctx.json === 'function') {
+    try {
+      parsed = await ctx.json();
+    } catch {
+      parsed = null;
+    }
+  }
+
+  return {
+    httpStatus,
+    connected: Boolean(parsed?.connected),
+    folderAccessible: Boolean(parsed?.folderAccessible),
+    errorCategory:
+      typeof parsed?.errorCategory === 'string' && parsed.errorCategory.trim()
+        ? parsed.errorCategory.trim()
+        : httpStatus === 401
+          ? 'UNAUTHORIZED'
+          : httpStatus === 403
+            ? 'FORBIDDEN'
+            : 'DRIVE_HEALTH_CHECK_FAILED',
+  };
+}
+
+const mediaUrlCache = new Map();
+
+export async function uploadMediaFile({
+  file,
+  scope,
+  mediaKind,
+  versionId = null,
+  activityId = null,
+  attemptId = null,
+}) {
+  if (!file) throw new Error('Please choose a file to upload.');
+  const client = ensureClient();
+
+  const { data: initData, error: initErr } = await invokeAuthenticatedFunction(client, 'media-upload-init', {
+    scope,
+    mediaKind,
+    fileName: file.name || 'upload',
+    byteSize: file.size,
+    versionId,
+    activityId,
+    attemptId,
+  });
+  if (initErr) throw new Error(await extractEdgeFunctionError(initErr, 'media-upload-init'));
+  if (initData?.error || !initData?.signedUploadUrl || !initData?.mediaId) {
+    throw new Error(initData?.error || 'Unable to initialize media upload.');
+  }
+
+  const putRes = await fetch(initData.signedUploadUrl, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': file.type || 'application/octet-stream',
+    },
+    body: file,
+  });
+  if (!putRes.ok) {
+    throw new Error('File upload to private storage failed. Please try again.');
+  }
+
+  const { data: finData, error: finErr } = await invokeAuthenticatedFunction(client, 'media-upload-finalize', {
+    mediaId: initData.mediaId,
+  });
+  if (finErr) throw new Error(await extractEdgeFunctionError(finErr, 'media-upload-finalize'));
+  if (finData?.error || !finData?.mediaId) {
+    throw new Error(finData?.error || 'Unable to verify uploaded media.');
+  }
+  return finData;
+}
+
+export async function resolveMediaAccessUrls(mediaIds = []) {
+  const uniqueIds = Array.from(
+    new Set((Array.isArray(mediaIds) ? mediaIds : []).map((id) => String(id ?? '').trim().toLowerCase()).filter(Boolean)),
+  );
+  if (uniqueIds.length === 0) return {};
+
+  const now = Date.now();
+  const result = {};
+  const missing = [];
+
+  for (const id of uniqueIds) {
+    const cached = mediaUrlCache.get(id);
+    if (cached && cached.expiresAtMs > now + 15000) {
+      result[id] = cached.entry;
+    } else {
+      missing.push(id);
+    }
+  }
+
+  if (missing.length > 0) {
+    const client = ensureClient();
+    const { data, error } = await invokeAuthenticatedFunction(client, 'media-access', { mediaIds: missing });
+    if (error) throw new Error(await extractEdgeFunctionError(error, 'media-access'));
+    const urls = data?.urls ?? {};
+    for (const [id, entry] of Object.entries(urls)) {
+      const ttlMs = (Number(entry?.expiresIn) || 300) * 1000;
+      mediaUrlCache.set(id, { entry, expiresAtMs: now + ttlMs });
+      result[id] = entry;
+    }
+  }
+
+  return result;
+}
+
+export async function deleteDraftMedia({ mediaId, versionId = null }) {
+  const client = ensureClient();
+  const { data, error } = await invokeAuthenticatedFunction(client, 'media-delete', {
+    mediaId,
+    versionId,
+  });
+  if (error) throw new Error(await extractEdgeFunctionError(error, 'media-delete'));
+  if (data?.error) throw new Error(data.error);
+  mediaUrlCache.delete(String(mediaId ?? '').toLowerCase());
+  return data;
+}
+
+export async function deleteStudentResponseMedia({ mediaId }) {
+  return deleteDraftMedia({ mediaId, versionId: null });
+}
+
+export async function adminFetchMediaBackupHealth() {
+  const client = ensureClient();
+  const { data, error } = await client.rpc('admin_get_media_backup_summary');
+  if (error) throw new Error(error.message);
+  return data ?? { totalVerified: 0, backedUp: 0, pending: 0, failed: 0, recentFailures: [] };
+}
+
+export async function adminRetryFailedMediaBackups() {
+  const client = ensureClient();
+  const { data, error } = await invokeAuthenticatedFunction(client, 'media-backup-sync', {});
+  if (error) throw new Error(await extractEdgeFunctionError(error, 'media-backup-sync'));
   if (data?.error) throw new Error(data.error);
   return data;
 }

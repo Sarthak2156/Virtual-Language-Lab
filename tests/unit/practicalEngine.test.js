@@ -13,7 +13,15 @@ import {
 describe('Data-Driven Practical Engine & Activity Registry', () => {
   it('registers Phase 1 builder types and built-in activity types', () => {
     const builderTypes = listBuilderActivityTypes().map((t) => t.type);
-    expect(builderTypes).toEqual(['single_choice', 'multiple_choice', 'short_answer', 'long_answer']);
+    expect(builderTypes).toEqual([
+      'single_choice',
+      'multiple_choice',
+      'short_answer',
+      'long_answer',
+      'image_upload',
+      'audio_upload',
+      'video_upload',
+    ]);
     const types = listActivityTypes().map((t) => t.type);
     expect(types).toEqual(
       expect.arrayContaining([
@@ -220,5 +228,78 @@ describe('Data-Driven Practical Engine & Activity Registry', () => {
     const alphabet = Array.from({ length: 26 }, (_, i) => ({ id: String.fromCharCode(97 + i) }));
     expect(nextAvailableOptionId(alphabet)).toBe('opt1');
     expect(nextAvailableOptionId([...alphabet, { id: 'opt1' }])).toBe('opt2');
+  });
+
+  it('registers student media answer types with manual grading and fileId response validation', () => {
+    for (const [type, expectedKind] of [
+      ['image_upload', 'image'],
+      ['audio_upload', 'audio'],
+      ['video_upload', 'video'],
+    ]) {
+      const def = getActivityType(type);
+      expect(def).toBeTruthy();
+      expect(def.defaultGradingMode).toBe('manual');
+      expect(def.supportsAutoGrading).toBe(false);
+      expect(def.builderEnabled).toBe(true);
+      expect(def.createEmptyResponse()).toEqual({
+        fileId: '',
+        mediaId: '',
+        mediaKind: expectedKind,
+        fileName: '',
+        mimeType: '',
+      });
+
+      // Empty or missing fileId is unanswered
+      expect(isResponseProvided({ activity_type: type }, null)).toBe(false);
+      expect(isResponseProvided({ activity_type: type }, {})).toBe(false);
+      expect(isResponseProvided({ activity_type: type }, def.createEmptyResponse())).toBe(false);
+      expect(isResponseProvided({ activity_type: type }, { fileId: '   ' })).toBe(false);
+
+      // Response with fileId is answered
+      expect(
+        isResponseProvided(
+          { activity_type: type },
+          { fileId: '11111111-1111-4111-8111-111111111111', mediaId: '11111111-1111-4111-8111-111111111111' },
+        ),
+      ).toBe(true);
+
+      // Auto-grading is rejected at publish validation
+      const autoErrors = validatePracticalVersionForPublish(
+        { title: 'Media Auto Test', practical_type: 'mixed', max_marks: 5 },
+        [
+          {
+            sort_order: 1,
+            activity_type: type,
+            grading_mode: 'auto',
+            prompt: 'Upload your response',
+            max_marks: 5,
+            config_json: def.createDefaultConfig(),
+            answer_key_json: null,
+          },
+        ],
+      );
+      expect(autoErrors.join(' ')).toMatch(/does not support auto-grading/i);
+
+      // Manual grading passes publish validation
+      const manualErrors = validatePracticalVersionForPublish(
+        { title: 'Media Manual Test', practical_type: 'written', max_marks: 5 },
+        [
+          {
+            sort_order: 1,
+            activity_type: type,
+            grading_mode: 'manual',
+            prompt: 'Upload your response',
+            max_marks: 5,
+            config_json: def.createDefaultConfig(),
+            answer_key_json: null,
+          },
+        ],
+      );
+      expect(manualErrors).toEqual([]);
+      expect(gradeObjectiveActivity({ activity_type: type, grading_mode: 'manual', max_marks: 5 }, { fileId: 'abc' })).toEqual({
+        isCorrect: null,
+        autoMarks: null,
+      });
+    }
   });
 });

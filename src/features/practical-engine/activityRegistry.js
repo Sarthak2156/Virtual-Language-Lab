@@ -62,6 +62,9 @@ export function isResponseProvided(activity, responseJson) {
   if (type === 'email_draft') {
     return Boolean(String(responseJson.body ?? '').trim());
   }
+  if (type === 'image_upload' || type === 'audio_upload' || type === 'video_upload') {
+    return Boolean(String(responseJson.fileId ?? '').trim());
+  }
   return Boolean(String(responseJson.fileId ?? responseJson.url ?? '').trim());
 }
 
@@ -292,5 +295,41 @@ registerActivityType({
   createDefaultConfig: () => ({ placeholder: 'Draft a formal email.' }),
   createDefaultAnswerKey: () => null,
   createEmptyResponse: () => ({ to: '', subject: '', body: '' }),
+  validateConfig: () => null,
+});
+
+registerActivityType({
+  type: 'image_upload',
+  label: 'Image Upload Answer',
+  defaultGradingMode: 'manual',
+  supportsAutoGrading: false,
+  builderEnabled: true,
+  createDefaultConfig: () => ({ mediaKind: 'image', maxSizeMb: 5 }),
+  createDefaultAnswerKey: () => null,
+  createEmptyResponse: () => ({ fileId: '', mediaId: '', mediaKind: 'image', fileName: '', mimeType: '' }),
+  validateConfig: () => null,
+});
+
+registerActivityType({
+  type: 'audio_upload',
+  label: 'Audio Upload / Recording',
+  defaultGradingMode: 'manual',
+  supportsAutoGrading: false,
+  builderEnabled: true,
+  createDefaultConfig: () => ({ mediaKind: 'audio', maxSizeMb: 20 }),
+  createDefaultAnswerKey: () => null,
+  createEmptyResponse: () => ({ fileId: '', mediaId: '', mediaKind: 'audio', fileName: '', mimeType: '' }),
+  validateConfig: () => null,
+});
+
+registerActivityType({
+  type: 'video_upload',
+  label: 'Video Upload / Recording',
+  defaultGradingMode: 'manual',
+  supportsAutoGrading: false,
+  builderEnabled: true,
+  createDefaultConfig: () => ({ mediaKind: 'video', maxSizeMb: 50 }),
+  createDefaultAnswerKey: () => null,
+  createEmptyResponse: () => ({ fileId: '', mediaId: '', mediaKind: 'video', fileName: '', mimeType: '' }),
   validateConfig: () => null,
 });

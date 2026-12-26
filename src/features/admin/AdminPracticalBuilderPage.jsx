@@ -13,6 +13,8 @@ import {
   adminSaveActivity,
   adminSetPracticalArchiveStatus,
   adminUpdateDraftVersion,
+  deleteDraftMedia,
+  uploadMediaFile,
 } from '../../lib/api.js';
 import {
   getActivityType,
@@ -22,14 +24,67 @@ import {
   validatePracticalVersionForPublish,
 } from '../practical-engine/activityRegistry.js';
 import ActivityRenderer from '../practical-engine/ActivityRenderer.jsx';
+import MediaAttachmentsViewer from '../../components/MediaAttachmentsViewer.jsx';
 import RichTextContent from '../../components/RichTextContent.jsx';
 import RichTextEditorField from '../../components/RichTextEditorField.jsx';
-import { extractPlainText, sanitizeRichText } from '../../lib/richText.js';
+import {
+  extractEmbeddedImages,
+  extractPlainText,
+  removeEmbeddedImageAtIndex,
+  sanitizeRichText,
+} from '../../lib/richText.js';
 import { formatDateTime } from '../../lib/validation.js';
 
 function normalizeOptionalRichText(value) {
   const clean = sanitizeRichText(value);
   return extractPlainText(clean) ? clean : '';
+}
+
+function EmbeddedImagesControl({ label, html, disabled, onRemove }) {
+  const embeddedImages = extractEmbeddedImages(html);
+  if (embeddedImages.length === 0) return null;
+  return (
+    <div
+      style={{
+        marginTop: '0.5rem',
+        padding: '0.6rem',
+        border: '1px solid var(--color-border)',
+        borderRadius: 'var(--radius-sm)',
+        background: 'var(--color-bg-subtle)',
+        display: 'grid',
+        gap: '0.45rem',
+      }}
+    >
+      <strong style={{ fontSize: '0.85rem' }}>
+        {label} ({embeddedImages.length})
+      </strong>
+      {embeddedImages.map((imgItem, idx) => (
+        <div
+          key={`${imgItem.src}-${idx}`}
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.5rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span className="vll-hint">
+            Image #{idx + 1}{imgItem.alt ? `: ${imgItem.alt}` : ''}
+          </span>
+          <button
+            type="button"
+            className="vll-btn vll-btn-danger vll-btn-sm"
+            disabled={disabled}
+            aria-label={`Remove ${label} #${idx + 1}`}
+            onClick={() => onRemove(idx)}
+          >
+            Remove Image
+          </button>
+        </div>
+      ))}
+    </div>
+  );
 }
 import { Alert, Badge, EmptyState, LoadingState, Modal, PageHeader } from '../../components/UI.jsx';
 
@@ -55,6 +110,7 @@ function emptyQuestionDraft(nextSortOrder) {
     correctOptionId: 'a',
     correctOptionIds: ['a'],
     rubric: [],
+    mediaAttachments: [],
   };
 }
 
@@ -85,6 +141,13 @@ function questionDraftFromActivity(act) {
           label: r.label ?? '',
           description: r.description ?? '',
           maxMarks: String(r.maxMarks ?? 0),
+        }))
+      : [],
+    mediaAttachments: Array.isArray(cfg.mediaAttachments)
+      ? cfg.mediaAttachments.map((m) => ({
+          mediaId: m.mediaId,
+          kind: m.kind || 'image',
+          caption: m.caption ?? '',
         }))
       : [],
   };
@@ -614,11 +677,22 @@ export default function AdminPracticalBuilderPage() {
     const cleanInstructions = normalizeOptionalRichText(qDraft.instructions);
     const cleanPrompt = sanitizeRichText(qDraft.prompt);
 
+    const cleanAttachments = Array.isArray(qDraft.mediaAttachments)
+      ? qDraft.mediaAttachments
+          .filter((m) => m?.mediaId)
+          .map((m) => ({
+            mediaId: m.mediaId,
+            kind: m.kind || 'image',
+            ...(String(m.caption ?? '').trim() ? { caption: String(m.caption).trim() } : {}),
+          }))
+      : [];
+
     const configJson = {
       ...(cleanInstructions ? { instructions: cleanInstructions } : {}),
       ...(qDraft.placeholder.trim() ? { placeholder: qDraft.placeholder.trim() } : {}),
       ...(isObjective ? { options: cleanedOptions } : {}),
       ...(!isObjective && cleanedRubric.length > 0 ? { rubric: cleanedRubric } : {}),
+      ...(cleanAttachments.length > 0 ? { mediaAttachments: cleanAttachments } : {}),
     };
 
     const answerKeyJson =
@@ -1352,6 +1426,7 @@ export default function AdminPracticalBuilderPage() {
                             <RichTextContent content={act.config_json.instructions} />
                           </div>
                         )}
+                        <MediaAttachmentsViewer attachments={act.config_json?.mediaAttachments} />
                         {Array.isArray(act.config_json?.options) && (
                           <div className="vll-hint" style={{ marginBottom: '0.35rem' }}>
                             Options: {act.config_json.options.map((o) => `${o.id.toUpperCase()}) ${o.text}`).join(' · ')}
@@ -1479,6 +1554,19 @@ export default function AdminPracticalBuilderPage() {
                 onChange={(val) => setQDraft((prev) => ({ ...prev, prompt: val }))}
                 placeholder="Enter the question prompt…"
               />
+              {isDraft && (
+                <EmbeddedImagesControl
+                  label="Embedded Question Images"
+                  html={qDraft.prompt}
+                  disabled={busy}
+                  onRemove={(idx) =>
+                    setQDraft((prev) => ({
+                      ...prev,
+                      prompt: removeEmbeddedImageAtIndex(prev.prompt, idx),
+                    }))
+                  }
+                />
+              )}
             </div>
 
             <div className="vll-field">
@@ -1491,7 +1579,150 @@ export default function AdminPracticalBuilderPage() {
                 onChange={(val) => setQDraft((prev) => ({ ...prev, instructions: val }))}
                 placeholder="Optional guidance for students"
               />
+              {isDraft && (
+                <EmbeddedImagesControl
+                  label="Embedded Instruction Images"
+                  html={qDraft.instructions}
+                  disabled={busy}
+                  onRemove={(idx) =>
+                    setQDraft((prev) => ({
+                      ...prev,
+                      instructions: removeEmbeddedImageAtIndex(prev.instructions, idx),
+                    }))
+                  }
+                />
+              )}
             </div>
+
+            {isDraft && currentVersion?.id && (
+              <div className="vll-grid" style={{ gap: '0.55rem', borderTop: '1px solid var(--color-border)', paddingTop: '0.75rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <div>
+                    <strong>Question Media Attachments (Optional)</strong>
+                    <div className="vll-hint">Images (≤ 5 MB), Audio (≤ 20 MB), Video (≤ 50 MB). Rendered inline for students.</div>
+                  </div>
+                  <div className="vll-actions" style={{ gap: '0.4rem' }}>
+                    {[
+                      { kind: 'image', label: '+ Image', accept: 'image/jpeg,image/png,image/webp' },
+                      { kind: 'audio', label: '+ Audio', accept: 'audio/mpeg,audio/mp4,audio/wav,audio/webm,audio/ogg' },
+                      { kind: 'video', label: '+ Video', accept: 'video/mp4,video/webm' },
+                    ].map((item) => (
+                      <label
+                        key={item.kind}
+                        className="vll-btn vll-btn-secondary vll-btn-sm"
+                        style={{ cursor: busy ? 'wait' : 'pointer', margin: 0 }}
+                      >
+                        {item.label}
+                        <input
+                          type="file"
+                          accept={item.accept}
+                          style={{ display: 'none' }}
+                          disabled={busy}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            setError('');
+                            setBusy(true);
+                            try {
+                              const uploaded = await uploadMediaFile({
+                                file,
+                                scope: 'question_attachment',
+                                mediaKind: item.kind,
+                                versionId: currentVersion.id,
+                                activityId: qDraft.id,
+                              });
+                              setQDraft((prev) => ({
+                                ...prev,
+                                mediaAttachments: [
+                                  ...(prev.mediaAttachments ?? []),
+                                  { mediaId: uploaded.mediaId, kind: item.kind, caption: '' },
+                                ],
+                              }));
+                            } catch (err) {
+                              setError(err.message || `Could not upload ${item.kind}.`);
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {(qDraft.mediaAttachments ?? []).map((att, idx) => (
+                  <div
+                    key={`${att.mediaId}-${idx}`}
+                    style={{
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 'var(--radius-sm)',
+                      padding: '0.6rem',
+                      display: 'grid',
+                      gap: '0.45rem',
+                    }}
+                  >
+                    <MediaAttachmentsViewer attachments={[att]} />
+                    <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <input
+                        className="vll-input"
+                        style={{ flex: 1, minWidth: '180px' }}
+                        placeholder="Optional caption…"
+                        value={att.caption ?? ''}
+                        onChange={(e) => {
+                          const next = [...qDraft.mediaAttachments];
+                          next[idx] = { ...next[idx], caption: e.target.value };
+                          setQDraft({ ...qDraft, mediaAttachments: next });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="vll-btn vll-btn-secondary vll-btn-sm"
+                        disabled={busy || idx === 0}
+                        onClick={() => {
+                          const next = [...qDraft.mediaAttachments];
+                          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                          setQDraft({ ...qDraft, mediaAttachments: next });
+                        }}
+                      >
+                        Up
+                      </button>
+                      <button
+                        type="button"
+                        className="vll-btn vll-btn-secondary vll-btn-sm"
+                        disabled={busy || idx === qDraft.mediaAttachments.length - 1}
+                        onClick={() => {
+                          const next = [...qDraft.mediaAttachments];
+                          [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+                          setQDraft({ ...qDraft, mediaAttachments: next });
+                        }}
+                      >
+                        Down
+                      </button>
+                      <button
+                        type="button"
+                        className="vll-btn vll-btn-danger vll-btn-sm"
+                        disabled={busy}
+                        onClick={async () => {
+                          setError('');
+                          try {
+                            await deleteDraftMedia({ mediaId: att.mediaId, versionId: currentVersion.id });
+                            setQDraft((prev) => ({
+                              ...prev,
+                              mediaAttachments: prev.mediaAttachments.filter((_, i) => i !== idx),
+                            }));
+                          } catch (err) {
+                            setError(err.message || 'Could not remove media attachment.');
+                          }
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {(qDraft.activity_type === 'single_choice' || qDraft.activity_type === 'multiple_choice') && (
               <div className="vll-grid" style={{ gap: '0.5rem', borderTop: '1px solid var(--color-border)', paddingTop: '0.75rem' }}>

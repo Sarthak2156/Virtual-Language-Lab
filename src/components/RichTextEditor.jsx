@@ -10,13 +10,65 @@ import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 import Youtube from '@tiptap/extension-youtube';
 import {
-  isSafeHttpsImageUrl,
+  extractVllMediaIds,
   isSafeLinkUrl,
-  parseApprovedVideoEmbedUrl,
   sanitizeRichText,
 } from '../lib/richText.js';
+import { resolveMediaAccessUrls } from '../lib/api.js';
 
 const FONT_SIZES = ['12px', '14px', '16px', '18px', '20px', '24px'];
+
+function hydrateHtmlMediaUrls(html, idToUrlMap) {
+  if (!html) return '';
+  if (typeof DOMParser === 'undefined') {
+    return html.replace(
+      /vll-media:\/\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi,
+      (_m, id) => idToUrlMap[id.toLowerCase()]?.url ?? '',
+    );
+  }
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  for (const img of doc.body.querySelectorAll('img')) {
+    const src = img.getAttribute('src') ?? '';
+    const match = src.match(/^vll-media:\/\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i);
+    if (match) {
+      const id = match[1].toLowerCase();
+      img.setAttribute('data-vll-media-id', id);
+      img.setAttribute('src', idToUrlMap[id]?.url ?? '');
+    }
+  }
+  return doc.body.innerHTML;
+}
+
+function normalizeHtmlMediaUrls(html, urlToIdMap) {
+  if (!html) return html;
+  let out = html;
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(out, 'text/html');
+    let changed = false;
+    for (const img of doc.body.querySelectorAll('img[data-vll-media-id]')) {
+      const id = (img.getAttribute('data-vll-media-id') ?? '').toLowerCase();
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+        img.setAttribute('src', `vll-media://${id}`);
+        img.removeAttribute('data-vll-media-id');
+        changed = true;
+      }
+    }
+    if (changed) {
+      out = doc.body.innerHTML;
+    }
+  }
+  if (!urlToIdMap || urlToIdMap.size === 0) return out;
+  for (const [signedUrl, mediaId] of urlToIdMap.entries()) {
+    if (signedUrl && out.includes(signedUrl)) {
+      out = out.split(signedUrl).join(`vll-media://${mediaId}`);
+    }
+    const escapedAmp = signedUrl.replace(/&/g, '&amp;');
+    if (escapedAmp !== signedUrl && out.includes(escapedAmp)) {
+      out = out.split(escapedAmp).join(`vll-media://${mediaId}`);
+    }
+  }
+  return out;
+}
 
 export default function RichTextEditor({
   id,
@@ -27,9 +79,33 @@ export default function RichTextEditor({
   minHeight = '140px',
   ariaLabel = 'Rich text editor',
 }) {
-  const [toolPanel, setToolPanel] = useState(null); // 'link' | 'image' | 'video' | null
+  const [toolPanel, setToolPanel] = useState(null); // 'link' | null
   const [urlInput, setUrlInput] = useState('');
   const [toolError, setToolError] = useState('');
+  const [resolvedMediaUrls, setResolvedMediaUrls] = useState({});
+  const signedToMediaIdRef = React.useRef(new Map());
+
+  const mediaIds = React.useMemo(() => extractVllMediaIds(value), [value]);
+  const mediaKey = mediaIds.join(',');
+
+  useEffect(() => {
+    let active = true;
+    if (mediaIds.length === 0) return () => { active = false; };
+
+    resolveMediaAccessUrls(mediaIds)
+      .then((urls) => {
+        if (!active || !urls) return;
+        for (const [id, entry] of Object.entries(urls)) {
+          if (entry?.url) signedToMediaIdRef.current.set(entry.url, id.toLowerCase());
+        }
+        setResolvedMediaUrls((prev) => ({ ...prev, ...urls }));
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [mediaKey]);
 
   const editor = useEditor({
     extensions: [
@@ -57,7 +133,21 @@ export default function RichTextEditor({
         },
         validate: (href) => isSafeLinkUrl(href),
       }),
-      Image.configure({
+      Image.extend({
+        addAttributes() {
+          return {
+            ...this.parent?.(),
+            'data-vll-media-id': {
+              default: null,
+              parseHTML: (element) => element.getAttribute('data-vll-media-id'),
+              renderHTML: (attributes) =>
+                attributes['data-vll-media-id']
+                  ? { 'data-vll-media-id': attributes['data-vll-media-id'] }
+                  : {},
+            },
+          };
+        },
+      }).configure({
         allowBase64: false,
       }),
       Youtube.configure({
@@ -65,7 +155,7 @@ export default function RichTextEditor({
         controls: true,
       }),
     ],
-    content: sanitizeRichText(value),
+    content: hydrateHtmlMediaUrls(sanitizeRichText(value), resolvedMediaUrls),
     editable: !disabled,
     editorProps: {
       attributes: {
@@ -79,7 +169,8 @@ export default function RichTextEditor({
       },
     },
     onUpdate: ({ editor: ed }) => {
-      onChange?.(sanitizeRichText(ed.getHTML()));
+      const normalized = normalizeHtmlMediaUrls(ed.getHTML(), signedToMediaIdRef.current);
+      onChange?.(sanitizeRichText(normalized));
     },
   });
 
@@ -89,12 +180,17 @@ export default function RichTextEditor({
   }, [editor, disabled]);
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     const sanitizedIncoming = sanitizeRichText(value);
-    if (sanitizedIncoming !== editor.getHTML()) {
-      editor.commands.setContent(sanitizedIncoming, { emitUpdate: false });
+    const hydratedIncoming = hydrateHtmlMediaUrls(sanitizedIncoming, resolvedMediaUrls);
+    const currentNormalized = sanitizeRichText(
+      normalizeHtmlMediaUrls(editor.getHTML(), signedToMediaIdRef.current),
+    );
+    const needsHydration = mediaIds.some((id) => Boolean(resolvedMediaUrls[id]?.url)) && hydratedIncoming !== editor.getHTML();
+    if (sanitizedIncoming !== currentNormalized || needsHydration) {
+      editor.commands.setContent(hydratedIncoming, { emitUpdate: false });
     }
-  }, [editor, value]);
+  }, [editor, value, resolvedMediaUrls, mediaIds]);
 
   if (!editor) return null;
 
@@ -105,7 +201,7 @@ export default function RichTextEditor({
   }
 
   function applyUrlPanel(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     setToolError('');
     const trimmed = urlInput.trim();
 
@@ -120,35 +216,6 @@ export default function RichTextEditor({
         return;
       }
       editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run();
-      setToolPanel(null);
-      return;
-    }
-
-    if (toolPanel === 'image') {
-      if (!isSafeHttpsImageUrl(trimmed)) {
-        setToolError('Only external https:// image URLs are allowed.');
-        return;
-      }
-      editor.chain().focus().setImage({ src: trimmed }).run();
-      setToolPanel(null);
-      return;
-    }
-
-    if (toolPanel === 'video') {
-      const embedUrl = parseApprovedVideoEmbedUrl(trimmed);
-      if (!embedUrl) {
-        setToolError('Only approved HTTPS YouTube or Vimeo video URLs are allowed.');
-        return;
-      }
-      if (embedUrl.includes('youtube')) {
-        editor.commands.setYoutubeVideo({ src: embedUrl });
-      } else {
-        editor
-          .chain()
-          .focus()
-          .insertContent(`<iframe src="${embedUrl}" width="560" height="315" allowfullscreen="true"></iframe>`)
-          .run();
-      }
       setToolPanel(null);
     }
   }
@@ -366,22 +433,6 @@ export default function RichTextEditor({
           <button
             type="button"
             className="vll-rte-btn"
-            aria-label="Insert image URL"
-            onClick={() => openPanel('image')}
-          >
-            Image
-          </button>
-          <button
-            type="button"
-            className="vll-rte-btn"
-            aria-label="Embed video"
-            onClick={() => openPanel('video')}
-          >
-            Video
-          </button>
-          <button
-            type="button"
-            className="vll-rte-btn"
             aria-label="Clear formatting"
             onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}
           >
@@ -391,22 +442,22 @@ export default function RichTextEditor({
       )}
 
       {!disabled && toolPanel && (
-        <form onSubmit={applyUrlPanel} className="vll-rte-url-panel">
+        <div className="vll-rte-url-panel">
           <input
             type="url"
             className="vll-input"
-            aria-label={`${toolPanel} URL`}
-            placeholder={
-              toolPanel === 'link'
-                ? 'https://example.com or mailto:user@example.com'
-                : toolPanel === 'image'
-                  ? 'https://example.com/diagram.png'
-                  : 'https://www.youtube.com/watch?v=... or https://vimeo.com/...'
-            }
+            aria-label="link URL"
+            placeholder="https://example.com or mailto:user@example.com"
             value={urlInput}
             onChange={(e) => setUrlInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                applyUrlPanel(e);
+              }
+            }}
           />
-          <button type="submit" className="vll-btn vll-btn-primary vll-btn-sm">
+          <button type="button" className="vll-btn vll-btn-primary vll-btn-sm" onClick={applyUrlPanel}>
             Apply
           </button>
           <button
@@ -420,7 +471,7 @@ export default function RichTextEditor({
             Cancel
           </button>
           {toolError && <div className="vll-hint" style={{ color: 'var(--color-error-text)', width: '100%' }}>{toolError}</div>}
-        </form>
+        </div>
       )}
 
       <EditorContent editor={editor} className="vll-rte-content" />

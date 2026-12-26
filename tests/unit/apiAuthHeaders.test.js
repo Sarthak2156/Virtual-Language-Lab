@@ -33,6 +33,7 @@ import {
   adminResetPassword,
   completePasswordChange,
   loginWithIdentifier,
+  resolveMediaAccessUrls,
   studentSaveResponse,
 } from '../../src/lib/api.js';
 
@@ -189,5 +190,147 @@ describe('Authenticated Edge Function Invocation Headers', () => {
       p_response_json: { selectedOptionId: 'a' },
     });
     expect(res).toEqual(savedRow);
+  });
+
+  it('deduplicates concurrent refreshSession calls and never returns a stale token when refresh fails', async () => {
+    const expiredAt = Math.floor(Date.now() / 1000) - 5;
+    mockGetSession.mockResolvedValue({
+      data: { session: { access_token: 'stale-expired-jwt', expires_at: expiredAt } },
+      error: null,
+    });
+
+    let resolveRefresh;
+    mockRefreshSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    mockInvoke.mockResolvedValue({
+      data: {
+        urls: {
+          '11111111-1111-4111-8111-111111111111': { url: 'https://signed.example/1.png', mediaKind: 'image' },
+          '22222222-2222-4222-8222-222222222222': { url: 'https://signed.example/2.png', mediaKind: 'image' },
+        },
+      },
+      error: null,
+    });
+
+    const p1 = resolveMediaAccessUrls(['11111111-1111-4111-8111-111111111111']);
+    const p2 = resolveMediaAccessUrls(['22222222-2222-4222-8222-222222222222']);
+
+    await Promise.resolve();
+    resolveRefresh({
+      data: { session: { access_token: 'shared-fresh-jwt', expires_at: Math.floor(Date.now() / 1000) + 3600 } },
+      error: null,
+    });
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+    expect(mockInvoke).toHaveBeenCalledTimes(2);
+    expect(mockInvoke).toHaveBeenNthCalledWith(
+      1,
+      'media-access',
+      expect.objectContaining({ headers: { Authorization: 'Bearer shared-fresh-jwt' } }),
+    );
+    expect(mockInvoke).toHaveBeenNthCalledWith(
+      2,
+      'media-access',
+      expect.objectContaining({ headers: { Authorization: 'Bearer shared-fresh-jwt' } }),
+    );
+    expect(r1['11111111-1111-4111-8111-111111111111'].url).toBe('https://signed.example/1.png');
+    expect(r2['22222222-2222-4222-8222-222222222222'].url).toBe('https://signed.example/2.png');
+
+    // Failed refresh must NOT send stale-expired-jwt and must clear in-flight promise
+    mockInvoke.mockClear();
+    mockRefreshSession.mockResolvedValueOnce({ data: { session: null }, error: { message: 'Refresh expired' } });
+    await expect(
+      resolveMediaAccessUrls(['33333333-3333-4333-8333-333333333333']),
+    ).rejects.toThrow(/session has expired/i);
+    expect(mockInvoke).not.toHaveBeenCalled();
+
+    // Subsequent call after failed refresh can retry refresh cleanly
+    mockRefreshSession.mockResolvedValueOnce({
+      data: { session: { access_token: 'recovered-jwt', expires_at: Math.floor(Date.now() / 1000) + 3600 } },
+      error: null,
+    });
+    mockInvoke.mockResolvedValueOnce({
+      data: { urls: { '33333333-3333-4333-8333-333333333333': { url: 'https://signed.example/3.png' } } },
+      error: null,
+    });
+    const recovered = await resolveMediaAccessUrls(['33333333-3333-4333-8333-333333333333']);
+    expect(recovered['33333333-3333-4333-8333-333333333333'].url).toBe('https://signed.example/3.png');
+  });
+
+  it('retries once after refreshing on HTTP 401 and does not retry indefinitely or on non-401 errors', async () => {
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    mockGetSession.mockResolvedValue({
+      data: { session: { access_token: 'initial-jwt', expires_at: futureExp } },
+      error: null,
+    });
+
+    const err401 = new Error('Edge Function returned a non-2xx status code');
+    err401.context = new Response(JSON.stringify({ error: 'Unauthorized: valid session required.' }), { status: 401 });
+
+    // Case 1: 401 -> refresh -> succeeds on single retry
+    mockInvoke
+      .mockResolvedValueOnce({ data: null, error: err401 })
+      .mockResolvedValueOnce({
+        data: { urls: { '44444444-4444-4444-8444-444444444444': { url: 'https://signed.example/4.png' } } },
+        error: null,
+      });
+    mockRefreshSession.mockResolvedValueOnce({
+      data: { session: { access_token: 'retried-jwt', expires_at: futureExp } },
+      error: null,
+    });
+
+    const res = await resolveMediaAccessUrls(['44444444-4444-4444-8444-444444444444']);
+    expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+    expect(mockInvoke).toHaveBeenCalledTimes(2);
+    expect(mockInvoke).toHaveBeenNthCalledWith(
+      2,
+      'media-access',
+      expect.objectContaining({ headers: { Authorization: 'Bearer retried-jwt' } }),
+    );
+    expect(res['44444444-4444-4444-8444-444444444444'].url).toBe('https://signed.example/4.png');
+
+    // Case 2: Retry also returns 401 -> stops after 1 retry and surfaces clear error
+    vi.clearAllMocks();
+    mockGetSession.mockResolvedValue({
+      data: { session: { access_token: 'initial-jwt', expires_at: futureExp } },
+      error: null,
+    });
+    const err401a = new Error('Edge Function returned a non-2xx status code');
+    err401a.context = new Response(JSON.stringify({ error: 'Unauthorized: valid session required.' }), { status: 401 });
+    const err401b = new Error('Edge Function returned a non-2xx status code');
+    err401b.context = new Response(JSON.stringify({ error: 'Unauthorized: valid session required.' }), { status: 401 });
+
+    mockInvoke
+      .mockResolvedValueOnce({ data: null, error: err401a })
+      .mockResolvedValueOnce({ data: null, error: err401b });
+    mockRefreshSession.mockResolvedValueOnce({
+      data: { session: { access_token: 'retried-jwt-2', expires_at: futureExp } },
+      error: null,
+    });
+
+    await expect(resolveMediaAccessUrls(['55555555-5555-4555-8555-555555555555'])).rejects.toThrow(
+      /Unauthorized: valid session required/i,
+    );
+    expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+    expect(mockInvoke).toHaveBeenCalledTimes(2);
+
+    // Case 3: Non-401 error (e.g., 403) does NOT trigger refresh or retry
+    vi.clearAllMocks();
+    mockGetSession.mockResolvedValue({
+      data: { session: { access_token: 'initial-jwt', expires_at: futureExp } },
+      error: null,
+    });
+    const err403 = new Error('Edge Function returned a non-2xx status code');
+    err403.context = new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 });
+    mockInvoke.mockResolvedValueOnce({ data: null, error: err403 });
+
+    await expect(resolveMediaAccessUrls(['66666666-6666-4666-8666-666666666666'])).rejects.toThrow(/Forbidden/i);
+    expect(mockRefreshSession).not.toHaveBeenCalled();
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
   });
 });

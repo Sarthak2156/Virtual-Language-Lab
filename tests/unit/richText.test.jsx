@@ -1,14 +1,30 @@
 import React from 'react';
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { vi } from 'vitest';
+
+const { mockResolveMedia } = vi.hoisted(() => ({
+  mockResolveMedia: vi.fn().mockResolvedValue({}),
+}));
+
+vi.mock('../../src/lib/api.js', async () => {
+  const actual = await vi.importActual('../../src/lib/api.js');
+  return {
+    ...actual,
+    resolveMediaAccessUrls: mockResolveMedia,
+  };
+});
+
 import RichTextContent from '../../src/components/RichTextContent.jsx';
 import RichTextEditor from '../../src/components/RichTextEditor.jsx';
 import {
+  extractEmbeddedImages,
   extractPlainText,
   isRichTextHtml,
   isSafeHttpsImageUrl,
   isSafeLinkUrl,
   parseApprovedVideoEmbedUrl,
+  removeEmbeddedImageAtIndex,
   sanitizeRichText,
 } from '../../src/lib/richText.js';
 import { validateActivityForPublish } from '../../src/features/practical-engine/activityRegistry.js';
@@ -145,7 +161,9 @@ describe('Rich-Text Sanitization, Validation & Safe Rendering', () => {
     expect(screen.getByRole('toolbar', { name: /Formatting toolbar/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bold' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Insert table' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Embed video' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Insert hyperlink' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Insert image URL' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Embed video' })).not.toBeInTheDocument();
 
     rerender(
       <RichTextEditor id="rte-test" value="<p>Published content</p>" disabled={true} ariaLabel="Published editor" />,
@@ -193,5 +211,122 @@ describe('Rich-Text Sanitization, Validation & Safe Rendering', () => {
     );
     expect(clean).not.toContain('user:pass@');
     expect(clean).not.toContain('<img');
+  });
+
+  it('allows valid vll-media://<uuid> inline images and resolves them safely in RichTextContent', async () => {
+    const mediaId = '11111111-1111-4111-8111-111111111111';
+    const html = `<p>Inspect this diagram:</p><img src="vll-media://${mediaId}" alt="Diagram" /><img src="vll-media://not-a-uuid" alt="Bad" />`;
+    const clean = sanitizeRichText(html);
+    expect(clean).toContain(`vll-media://${mediaId}`);
+    expect(clean).not.toContain('vll-media://not-a-uuid');
+
+    mockResolveMedia.mockResolvedValue({
+      [mediaId]: { url: 'https://signed.example/diagram.png', mediaKind: 'image', mimeType: 'image/png', expiresIn: 300 },
+    });
+
+    render(<RichTextContent content={clean} />);
+    await waitFor(() => {
+      expect(screen.getByAltText('Diagram')).toHaveAttribute('src', 'https://signed.example/diagram.png');
+    });
+  });
+
+  it('renders RichTextEditor without nested form elements and resolves vll-media:// to signed URLs in the editor DOM', async () => {
+    const mediaId = '33333333-3333-4333-8333-333333333333';
+    mockResolveMedia.mockResolvedValue({
+      [mediaId]: { url: 'https://signed.example/editor-img.png', mediaKind: 'image', mimeType: 'image/png', expiresIn: 300 },
+    });
+
+    const onChange = vi.fn();
+    const { container } = render(
+      <form onSubmit={(e) => e.preventDefault()}>
+        <RichTextEditor
+          id="nested-check"
+          value={`<p>Look:</p><img src="vll-media://${mediaId}" alt="EditorDiagram" />`}
+          onChange={onChange}
+        />
+      </form>,
+    );
+
+    // Clicking Link button opens URL panel without creating a nested <form>
+    fireEvent.click(screen.getByRole('button', { name: 'Insert hyperlink' }));
+    expect(container.querySelectorAll('form').length).toBe(1);
+
+    // Legacy vll-media:// content still renders the resolved HTTPS signed URL, never vll-media://
+    await waitFor(() => {
+      const img = container.querySelector('.vll-rte-prosemirror img');
+      expect(img).toBeTruthy();
+      expect(img.getAttribute('src')).toBe('https://signed.example/editor-img.png');
+    });
+  });
+
+  it('hydrates legacy vll-media://<uuid> content on mount, unmounts on close, and re-hydrates image on reopen', async () => {
+    const mediaId = '44444444-4444-4444-8444-444444444444';
+    mockResolveMedia.mockResolvedValue({
+      [mediaId]: { url: 'https://signed.example/first-open.png', mediaKind: 'image', mimeType: 'image/png', expiresIn: 300 },
+    });
+
+    const persistedValue = `<p>Initial text</p><img src="vll-media://${mediaId}" alt="diagram.png" />`;
+
+    const { container, unmount } = render(
+      <RichTextEditor
+        id="reopen-test"
+        value={persistedValue}
+        onChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      const img = container.querySelector('.vll-rte-prosemirror img');
+      expect(img).toBeTruthy();
+      expect(img.getAttribute('src')).toBe('https://signed.example/first-open.png');
+    });
+
+    // Simulate Close modal (unmount)
+    unmount();
+
+    // Simulate Reopen with fresh signed URL from media-access
+    mockResolveMedia.mockResolvedValue({
+      [mediaId]: { url: 'https://signed.example/reopened.png', mediaKind: 'image', mimeType: 'image/png', expiresIn: 300 },
+    });
+
+    const reopened = render(
+      <React.StrictMode>
+        <RichTextEditor
+          id="reopen-test"
+          value={persistedValue}
+          onChange={vi.fn()}
+        />
+      </React.StrictMode>,
+    );
+
+    await waitFor(() => {
+      const img = reopened.container.querySelector('.vll-rte-prosemirror img');
+      expect(img).toBeTruthy();
+      expect(img.getAttribute('src')).toBe('https://signed.example/reopened.png');
+    });
+  });
+
+  it('extracts and removes individual embedded images while preserving formatting and remaining images', () => {
+    const id1 = '11111111-1111-4111-8111-111111111111';
+    const id2 = '22222222-2222-4222-8222-222222222222';
+    const html = `<p>Read <strong>carefully</strong>:</p><img src="vll-media://${id1}" alt="First.png" /><p>Compare with:</p><img src="vll-media://${id2}" alt="Second.png" />`;
+
+    const extracted = extractEmbeddedImages(html);
+    expect(extracted).toHaveLength(2);
+    expect(extracted[0].mediaId).toBe(id1);
+    expect(extracted[1].mediaId).toBe(id2);
+
+    // Remove first image only
+    const afterOne = removeEmbeddedImageAtIndex(html, 0);
+    expect(afterOne).not.toContain(id1);
+    expect(afterOne).toContain(id2);
+    expect(afterOne).toContain('<strong>carefully</strong>');
+    expect(afterOne).toContain('Compare with:');
+
+    // Remove remaining image
+    const afterAll = removeEmbeddedImageAtIndex(afterOne, 0);
+    expect(extractEmbeddedImages(afterAll)).toEqual([]);
+    expect(afterAll).toContain('<strong>carefully</strong>');
+    expect(afterAll).toContain('Compare with:');
   });
 });

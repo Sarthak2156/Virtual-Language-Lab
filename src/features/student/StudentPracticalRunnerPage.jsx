@@ -19,9 +19,11 @@ export default function StudentPracticalRunnerPage() {
   const [drafts, setDrafts] = useState({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploadingMediaMap, setUploadingMediaMap] = useState({});
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const hasActiveMediaUpload = Object.keys(uploadingMediaMap).length > 0;
 
   async function load() {
     try {
@@ -105,7 +107,7 @@ export default function StudentPracticalRunnerPage() {
   }
 
   function handleSubmit() {
-    if (!data?.activeAttempt) return;
+    if (!data?.activeAttempt || hasActiveMediaUpload) return;
     setError('');
     for (const act of data.activities ?? []) {
       if (act.is_required !== false && !isResponseProvided(act, drafts[act.id])) {
@@ -219,9 +221,19 @@ export default function StudentPracticalRunnerPage() {
             <ActivityRenderer
               key={act.id}
               activity={act}
+              attemptId={activeAttempt.id}
               value={drafts[act.id]}
               disabled={!isDraftEditable || busy}
               onChange={(val) => setDrafts((prev) => ({ ...prev, [act.id]: val }))}
+              onMediaUploadingChange={(activityId, isUp) =>
+                setUploadingMediaMap((prev) => {
+                  if (Boolean(prev[activityId]) === isUp) return prev;
+                  const next = { ...prev };
+                  if (isUp) next[activityId] = true;
+                  else delete next[activityId];
+                  return next;
+                })
+              }
             />
           ))}
 
@@ -232,11 +244,16 @@ export default function StudentPracticalRunnerPage() {
                   This practical allows only one final submission. Once submitted, your answers cannot be changed. Please review your responses carefully before submitting.
                 </Alert>
               )}
+              {hasActiveMediaUpload && (
+                <div className="vll-hint" role="status" style={{ marginBottom: '0.6rem' }}>
+                  Media upload in progress… Please wait before submitting.
+                </div>
+              )}
               <div className="vll-actions">
-                <button type="button" className="vll-btn vll-btn-secondary" disabled={busy} onClick={handleSaveDrafts}>
+                <button type="button" className="vll-btn vll-btn-secondary" disabled={busy || hasActiveMediaUpload} onClick={handleSaveDrafts}>
                   {busy ? 'Saving…' : 'Save Draft'}
                 </button>
-                <button type="button" className="vll-btn vll-btn-primary" disabled={busy} onClick={handleSubmit}>
+                <button type="button" className="vll-btn vll-btn-primary" disabled={busy || hasActiveMediaUpload} onClick={handleSubmit}>
                   {busy ? 'Submitting…' : 'Submit Practical'}
                 </button>
               </div>

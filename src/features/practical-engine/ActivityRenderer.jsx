@@ -2,8 +2,17 @@ import React from 'react';
 import { getActivityType } from './activityRegistry.js';
 import { Badge } from '../../components/UI.jsx';
 import RichTextContent from '../../components/RichTextContent.jsx';
+import MediaAttachmentsViewer from '../../components/MediaAttachmentsViewer.jsx';
+import StudentMediaAnswerInput from '../../components/StudentMediaAnswerInput.jsx';
 
-export default function ActivityRenderer({ activity, value, onChange, disabled = false }) {
+export default function ActivityRenderer({
+  activity,
+  value,
+  onChange,
+  disabled = false,
+  attemptId = null,
+  onMediaUploadingChange = null,
+}) {
   const def = getActivityType(activity.activity_type);
   const config = activity.config_json ?? {};
   const response = value ?? def?.createEmptyResponse?.() ?? {};
@@ -40,6 +49,7 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
           <RichTextContent content={config.instructions} />
         </div>
       )}
+      <MediaAttachmentsViewer attachments={config.mediaAttachments} />
 
       {activity.activity_type === 'single_choice' && (
         <div className="vll-grid" style={{ gap: '0.45rem' }}>
@@ -195,9 +205,23 @@ export default function ActivityRenderer({ activity, value, onChange, disabled =
               disabled={disabled}
               placeholder="Write your email response…"
               onChange={(e) => update({ body: e.target.value })}
-            />
-          </div>
+          />
         </div>
+      </div>
+      )}
+
+      {(activity.activity_type === 'image_upload' ||
+        activity.activity_type === 'audio_upload' ||
+        activity.activity_type === 'video_upload') && (
+        <StudentMediaAnswerInput
+          activityType={activity.activity_type}
+          activityId={activity.id}
+          attemptId={attemptId}
+          value={response}
+          disabled={disabled}
+          onChange={(next) => onChange?.(next)}
+          onUploadingChange={(isUp) => onMediaUploadingChange?.(activity.id, isUp)}
+        />
       )}
     </div>
   );

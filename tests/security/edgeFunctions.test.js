@@ -9,6 +9,7 @@ import { createCompletePasswordChangeHandler } from '../../supabase/functions/co
 import { createAdminCreateUserHandler } from '../../supabase/functions/admin-create-user/index.ts';
 import { createAdminResetPasswordHandler } from '../../supabase/functions/admin-reset-password/index.ts';
 import { createAdminDeleteUserHandler } from '../../supabase/functions/admin-delete-user/index.ts';
+import { createDriveHealthCheckHandler } from '../../supabase/functions/drive-health-check/index.ts';
 
 const ORIGIN = 'https://virtual-language-lab.netlify.app';
 
@@ -566,5 +567,162 @@ describe('V2 Edge Function Security Tests', () => {
     );
     expect(validRes.status).toBe(200);
     expect(updateUserById).toHaveBeenCalledWith('u-1', { password: 'NewStrong@456' });
+  });
+
+  it('drive-health-check enforces Admin-only auth, CORS, and never leaks tokens, secrets, or raw Google errors', async () => {
+    const driveConfig = {
+      clientId: 'cid-secret-123',
+      clientSecret: 'csec-super-secret-456',
+      refreshToken: 'rtok-super-secret-789',
+      folderId: 'fid-private-000',
+    };
+
+    const makeProfileClient = (profile) => ({
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: profile, error: null }),
+          }),
+        }),
+      }),
+    });
+
+    const mockFetchSuccess = vi.fn(async (url) => {
+      if (String(url).includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'ya29.live-access-token-secret', expires_in: 3599 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          id: 'fid-private-000',
+          name: 'VLL-V2-Media-Backup',
+          mimeType: 'application/vnd.google-apps.folder',
+          trashed: false,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    });
+
+    // 1. Disallowed origin -> 403
+    const baseDeps = {
+      allowedOrigin: ORIGIN,
+      isConfigured: () => true,
+      createCallerClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: 'adm-1' } }, error: null }) } }),
+      createAdminClient: () => makeProfileClient({ id: 'adm-1', role: 'admin', is_active: true }),
+      getDriveConfig: () => driveConfig,
+      fetchFn: mockFetchSuccess,
+    };
+    const handler = createDriveHealthCheckHandler(baseDeps);
+
+    const badOriginRes = await handler(
+      new Request('https://example.supabase.co/functions/v1/drive-health-check', {
+        method: 'POST',
+        headers: { Origin: 'https://evil.example.com', Authorization: 'Bearer jwt' },
+      }),
+    );
+    expect(badOriginRes.status).toBe(403);
+
+    // 2. Missing bearer token -> 401
+    const noAuthRes = await handler(postJson({}));
+    expect(noAuthRes.status).toBe(401);
+
+    // 3. Non-admin (teacher) -> 403
+    const teacherHandler = createDriveHealthCheckHandler({
+      ...baseDeps,
+      createAdminClient: () => makeProfileClient({ id: 'tch-1', role: 'teacher', is_active: true }),
+    });
+    const teacherRes = await teacherHandler(postJson({}, { Authorization: 'Bearer jwt' }));
+    expect(teacherRes.status).toBe(403);
+
+    // 4. Inactive admin -> 403
+    const inactiveAdminHandler = createDriveHealthCheckHandler({
+      ...baseDeps,
+      createAdminClient: () => makeProfileClient({ id: 'adm-2', role: 'admin', is_active: false }),
+    });
+    const inactiveRes = await inactiveAdminHandler(postJson({}, { Authorization: 'Bearer jwt' }));
+    expect(inactiveRes.status).toBe(403);
+
+    // 5. Active admin healthy check -> 200 and zero secret/token leakage
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const okRes = await handler(postJson({}, { Authorization: 'Bearer jwt' }));
+    expect(okRes.status).toBe(200);
+    const okBody = await okRes.text();
+    const okJson = JSON.parse(okBody);
+    expect(okJson.connected).toBe(true);
+    expect(okJson.folderAccessible).toBe(true);
+    expect(okJson.folderName).toBe('VLL-V2-Media-Backup');
+
+    for (const secret of [
+      'cid-secret-123',
+      'csec-super-secret-456',
+      'rtok-super-secret-789',
+      'ya29.live-access-token-secret',
+      'fid-private-000',
+    ]) {
+      expect(okBody).not.toContain(secret);
+    }
+    expect(logSpy).not.toHaveBeenCalled();
+    expect(errSpy).not.toHaveBeenCalled();
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+
+    // 6. Missing secrets -> 503 MISSING_DRIVE_SECRETS
+    const missingSecretsHandler = createDriveHealthCheckHandler({
+      ...baseDeps,
+      getDriveConfig: () => null,
+    });
+    const missingRes = await missingSecretsHandler(postJson({}, { Authorization: 'Bearer jwt' }));
+    expect(missingRes.status).toBe(503);
+    expect(await missingRes.json()).toMatchObject({
+      connected: false,
+      folderAccessible: false,
+      errorCategory: 'MISSING_DRIVE_SECRETS',
+    });
+
+    // 7. Expired/revoked OAuth refresh token -> 503 OAUTH_TOKEN_EXPIRED_OR_REVOKED (no raw Google error leaked)
+    const expiredHandler = createDriveHealthCheckHandler({
+      ...baseDeps,
+      fetchFn: vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            error: 'invalid_grant',
+            error_description: 'Raw Google internal detail rtok-super-secret-789',
+          }),
+          { status: 400, headers: { 'Content-Type': 'application/json' } },
+        ),
+      ),
+    });
+    const expiredRes = await expiredHandler(postJson({}, { Authorization: 'Bearer jwt' }));
+    expect(expiredRes.status).toBe(503);
+    const expiredText = await expiredRes.text();
+    expect(JSON.parse(expiredText)).toMatchObject({
+      connected: false,
+      folderAccessible: false,
+      errorCategory: 'OAUTH_TOKEN_EXPIRED_OR_REVOKED',
+    });
+    expect(expiredText).not.toContain('Raw Google internal detail');
+    expect(expiredText).not.toContain('rtok-super-secret-789');
+
+    // 8. Folder inaccessible / trashed -> 503 FOLDER_NOT_FOUND_OR_INACCESSIBLE
+    const missingFolderHandler = createDriveHealthCheckHandler({
+      ...baseDeps,
+      fetchFn: vi.fn(async (url) => {
+        if (String(url).includes('oauth2.googleapis.com/token')) {
+          return new Response(JSON.stringify({ access_token: 'ya29.ok' }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ error: { code: 404, message: 'File not found' } }), { status: 404 });
+      }),
+    });
+    const folderRes = await missingFolderHandler(postJson({}, { Authorization: 'Bearer jwt' }));
+    expect(folderRes.status).toBe(503);
+    expect(await folderRes.json()).toMatchObject({
+      connected: false,
+      folderAccessible: false,
+      errorCategory: 'FOLDER_NOT_FOUND_OR_INACCESSIBLE',
+    });
   });
 });

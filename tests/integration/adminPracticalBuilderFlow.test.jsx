@@ -41,6 +41,8 @@ vi.mock('../../src/lib/api.js', async () => {
     adminDeleteUnassignedDraftPractical: vi.fn(),
     adminDeleteDraftVersion: vi.fn(),
     adminSetPracticalArchiveStatus: vi.fn(),
+    deleteDraftMedia: vi.fn(),
+    uploadMediaFile: vi.fn(),
   };
 });
 
@@ -425,5 +427,228 @@ describe('Phase 3: Admin Practical Builder UI & Navigation', () => {
     fireEvent.click(screen.getByRole('button', { name: '+ Add Option' }));
     expect(screen.getByPlaceholderText('Option A text')).toBeInTheDocument();
     expect(screen.getAllByPlaceholderText('Option C text')).toHaveLength(1);
+  });
+
+  it('removes individual or all embedded images in Edit Question without deleting shared media assets and persists updated prompt', async () => {
+    mockUseAuth.mockReturnValue({
+      isLoading: false,
+      logout: vi.fn(),
+      profile: {
+        id: 'adm-1',
+        role: 'admin',
+        full_name: 'Admin User',
+        is_active: true,
+        must_change_password: false,
+        profile_completed: true,
+      },
+    });
+
+    const id1 = '11111111-1111-4111-8111-111111111111';
+    const id2 = '22222222-2222-4222-8222-222222222222';
+    const draftVersion = {
+      id: 'ver-1',
+      practical_id: 'prac-1',
+      version_number: 1,
+      status: 'draft',
+      title: 'Image Edit Lab',
+      practical_type: 'written',
+      max_marks: 5,
+      description: '',
+      instructions: '',
+    };
+    const existingAct = {
+      id: 'q-img-1',
+      practical_version_id: 'ver-1',
+      sort_order: 1,
+      activity_type: 'short_answer',
+      grading_mode: 'manual',
+      is_required: true,
+      prompt: `<p>Describe <strong>both</strong>:</p><img src="vll-media://${id1}" alt="One.png" /><img src="vll-media://${id2}" alt="Two.png" />`,
+      config_json: {},
+      answer_key_json: null,
+      max_marks: 5,
+    };
+
+    api.adminFetchPracticals.mockResolvedValue({
+      practicals: [
+        {
+          id: 'prac-1',
+          subject_id: 'sub-1',
+          number: 1,
+          title: 'Image Edit Lab',
+          is_active: true,
+          subjects: { code: 'TC101', name: 'Technical Communication' },
+        },
+      ],
+      versions: [draftVersion],
+      subjects: [{ id: 'sub-1', code: 'TC101', name: 'Technical Communication', is_active: true }],
+      assignments: [],
+    });
+    api.adminFetchVersionActivities.mockResolvedValue([existingAct]);
+    api.adminSaveActivity.mockImplementation(async (act) => act);
+
+    render(
+      <MemoryRouter initialEntries={['/admin/builder/prac-1']}>
+        <Routes>
+          <Route path="/admin/builder/:practicalId" element={<AdminPracticalBuilderPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/Questions \(1\)/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    await screen.findByText('Embedded Question Images (2)');
+    // Remove first image -> second image and formatted text stay
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Embedded Question Images #1' }));
+    await screen.findByText('Embedded Question Images (1)');
+
+    // Update mock before Save Question triggers loadAll()
+    api.adminFetchVersionActivities.mockResolvedValue([{ ...existingAct, prompt: `<p>Describe <strong>both</strong>:</p><img src="vll-media://${id2}" alt="Two.png" />` }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Question' }));
+    await waitFor(() => {
+      expect(api.adminSaveActivity).toHaveBeenCalledTimes(1);
+    });
+    const savedArg = api.adminSaveActivity.mock.calls[0][0];
+    expect(savedArg.prompt).not.toContain(id1);
+    expect(savedArg.prompt).toContain(`vll-media://${id2}`);
+    expect(savedArg.prompt).toContain('<strong>both</strong>');
+    expect(api.deleteDraftMedia).not.toHaveBeenCalled();
+
+    // Reopen and remove the second image -> all images removed, text preserved
+    await screen.findByText('Question #1 saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByText('Embedded Question Images (1)');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Embedded Question Images #1' }));
+    expect(screen.queryByText(/Embedded Question Images/i)).not.toBeInTheDocument();
+
+    api.adminFetchVersionActivities.mockResolvedValue([{ ...existingAct, prompt: '<p>Describe <strong>both</strong>:</p>' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Save Question' }));
+    await waitFor(() => {
+      expect(api.adminSaveActivity).toHaveBeenCalledTimes(2);
+    });
+    const secondSaved = api.adminSaveActivity.mock.calls[1][0];
+    expect(secondSaved.prompt).not.toContain('vll-media://');
+    expect(secondSaved.prompt).toContain('<strong>both</strong>');
+
+    // Reopen again -> confirm image remains absent
+    await screen.findByText('Question #1 saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByLabelText('Question Text');
+    expect(screen.queryByText(/Embedded Question Images/i)).not.toBeInTheDocument();
+  });
+
+  it('creates a new question with an uploaded image, saves, reopens, removes the original image, saves, and confirms it stays absent', async () => {
+    mockUseAuth.mockReturnValue({
+      isLoading: false,
+      logout: vi.fn(),
+      profile: {
+        id: 'adm-1',
+        role: 'admin',
+        full_name: 'Admin User',
+        is_active: true,
+        must_change_password: false,
+        profile_completed: true,
+      },
+    });
+
+    const idNew = '55555555-5555-4555-8555-555555555555';
+    const draftVersion = {
+      id: 'ver-1',
+      practical_id: 'prac-1',
+      version_number: 1,
+      status: 'draft',
+      title: 'Create Image Lab',
+      practical_type: 'written',
+      max_marks: 5,
+      description: '',
+      instructions: '',
+    };
+
+    api.adminFetchPracticals.mockResolvedValue({
+      practicals: [
+        {
+          id: 'prac-1',
+          subject_id: 'sub-1',
+          number: 1,
+          title: 'Create Image Lab',
+          is_active: true,
+          subjects: { code: 'TC101', name: 'Technical Communication' },
+        },
+      ],
+      versions: [draftVersion],
+      subjects: [{ id: 'sub-1', code: 'TC101', name: 'Technical Communication', is_active: true }],
+      assignments: [],
+    });
+    api.adminFetchVersionActivities.mockResolvedValue([]);
+    api.adminSaveActivity.mockImplementation(async (act) => ({ ...act, id: act.id || 'q-new-1' }));
+
+    render(
+      <MemoryRouter initialEntries={['/admin/builder/prac-1']}>
+        <Routes>
+          <Route path="/admin/builder/:practicalId" element={<AdminPracticalBuilderPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText(/Questions \(0\)/i);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Question' }));
+    fireEvent.change(screen.getByLabelText('Question Type'), { target: { value: 'short_answer' } });
+    fireEvent.change(screen.getByLabelText('Question Text'), {
+      target: { value: `<p>Explain this diagram:</p><img src="vll-media://${idNew}" alt="NewDiagram.png" />` },
+    });
+
+    const createdPrompt = `<p>Explain this diagram:</p><img src="vll-media://${idNew}" alt="NewDiagram.png" />`;
+    api.adminFetchVersionActivities.mockResolvedValue([
+      {
+        id: 'q-new-1',
+        practical_version_id: 'ver-1',
+        sort_order: 1,
+        activity_type: 'short_answer',
+        grading_mode: 'manual',
+        is_required: true,
+        prompt: createdPrompt,
+        config_json: {},
+        answer_key_json: null,
+        max_marks: 5,
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Question' }));
+    await screen.findByText('Question #1 saved.');
+
+    // Reopen the newly created question and remove the original uploaded image
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByText('Embedded Question Images (1)');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Embedded Question Images #1' }));
+    expect(screen.queryByText(/Embedded Question Images/i)).not.toBeInTheDocument();
+
+    api.adminFetchVersionActivities.mockResolvedValue([
+      {
+        id: 'q-new-1',
+        practical_version_id: 'ver-1',
+        sort_order: 1,
+        activity_type: 'short_answer',
+        grading_mode: 'manual',
+        is_required: true,
+        prompt: '<p>Explain this diagram:</p>',
+        config_json: {},
+        answer_key_json: null,
+        max_marks: 5,
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Question' }));
+    await waitFor(() => {
+      expect(api.adminSaveActivity).toHaveBeenCalledTimes(2);
+    });
+    expect(api.adminSaveActivity.mock.calls[1][0].prompt).not.toContain(idNew);
+    expect(api.adminSaveActivity.mock.calls[1][0].prompt).toContain('Explain this diagram:');
+
+    // Reopen once more -> confirm original image is absent
+    await screen.findByText('Question #1 saved.');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await screen.findByLabelText('Question Text');
+    expect(screen.queryByText(/Embedded Question Images/i)).not.toBeInTheDocument();
   });
 });

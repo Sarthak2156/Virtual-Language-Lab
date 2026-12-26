@@ -75,6 +75,46 @@ export function isSafeLinkUrl(rawUrl) {
   }
 }
 
+const VLL_MEDIA_URL_RE = /^vll-media:\/\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+export function isVllMediaUrl(rawUrl) {
+  return VLL_MEDIA_URL_RE.test(String(rawUrl ?? '').trim());
+}
+
+export function extractVllMediaIds(html) {
+  if (typeof html !== 'string' || !html) return [];
+  const matches = html.matchAll(/vll-media:\/\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi);
+  return Array.from(new Set(Array.from(matches, (m) => m[1].toLowerCase())));
+}
+
+export function extractEmbeddedImages(html) {
+  if (typeof html !== 'string' || !html.trim() || typeof DOMParser === 'undefined') return [];
+  const clean = sanitizeRichText(html);
+  const doc = new DOMParser().parseFromString(clean, 'text/html');
+  const imgs = Array.from(doc.body.querySelectorAll('img'));
+  return imgs.map((img, index) => {
+    const src = img.getAttribute('src') ?? '';
+    const match = src.match(VLL_MEDIA_URL_RE);
+    return {
+      index,
+      src,
+      alt: img.getAttribute('alt') ?? '',
+      mediaId: match ? match[1].toLowerCase() : null,
+    };
+  });
+}
+
+export function removeEmbeddedImageAtIndex(html, targetIndex) {
+  if (typeof html !== 'string' || !html.trim() || typeof DOMParser === 'undefined') return html ?? '';
+  const clean = sanitizeRichText(html);
+  const doc = new DOMParser().parseFromString(clean, 'text/html');
+  const imgs = Array.from(doc.body.querySelectorAll('img'));
+  if (targetIndex >= 0 && targetIndex < imgs.length) {
+    imgs[targetIndex].remove();
+  }
+  return sanitizeRichText(doc.body.innerHTML);
+}
+
 export function isSafeHttpsImageUrl(rawUrl) {
   const trimmed = String(rawUrl ?? '').trim();
   if (!trimmed) return false;
@@ -85,6 +125,10 @@ export function isSafeHttpsImageUrl(rawUrl) {
   } catch {
     return false;
   }
+}
+
+export function isSafeImageSrc(rawUrl) {
+  return isVllMediaUrl(rawUrl) || isSafeHttpsImageUrl(rawUrl);
 }
 
 export function isApprovedEmbedSrc(rawUrl) {
@@ -195,7 +239,7 @@ function ensureHooks() {
 
     if (tag === 'img') {
       const src = node.getAttribute('src') || '';
-      if (!isSafeHttpsImageUrl(src)) {
+      if (!isSafeImageSrc(src)) {
         node.remove();
       }
     }
@@ -220,6 +264,7 @@ export function sanitizeRichText(html) {
   return DOMPurify.sanitize(raw, {
     ALLOWED_TAGS,
     ALLOWED_ATTR,
+    ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|vll-media):)/i,
     FORBID_TAGS: ['script', 'style', 'object', 'embed', 'form', 'input', 'textarea', 'select', 'button', 'svg', 'math'],
     ALLOW_DATA_ATTR: false,
   });

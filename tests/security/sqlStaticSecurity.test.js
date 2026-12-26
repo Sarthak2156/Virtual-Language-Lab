@@ -7,8 +7,8 @@ const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).so
 const allSql = files.map((f) => fs.readFileSync(path.join(migrationsDir, f), 'utf8')).join('\n\n');
 
 describe('V2 SQL Migrations Static Security Audit', () => {
-  it('contains 37 clean ordered V2 migrations', () => {
-    expect(files.length).toBe(37);
+  it('contains 40 clean ordered V2 migrations', () => {
+    expect(files.length).toBe(40);
   });
 
   it('enables RLS on every public application table and revokes anon access', () => {
@@ -164,5 +164,49 @@ describe('V2 SQL Migrations Static Security Audit', () => {
     expect(allSql).toMatch(/revoke all on function public\.assign_practical_to_batch\(uuid, uuid, uuid, uuid, timestamptz\) from public, anon;/i);
     expect(allSql).toMatch(/Question #% prompt cannot be empty\./i);
     expect(allSql).toMatch(/revoke all on function public\.publish_practical_version\(uuid\) from public, anon;/i);
+    expect(allSql).toMatch(/create table if not exists public\.media_assets/i);
+    expect(allSql).toMatch(/alter table public\.media_assets enable row level security;/i);
+    expect(allSql).toMatch(/revoke all on table public\.media_assets from public, anon, authenticated;/i);
+    expect(allSql).toMatch(/must be backed up to Google Drive before publishing/i);
+    expect(allSql).toMatch(/create or replace function public\.admin_get_media_backup_summary/i);
+    expect(allSql).toMatch(/cannot reference student response media/i);
+    expect(allSql).toMatch(/practical_version_id uuid references public\.practical_versions\(id\) on delete set null/i);
+    expect(allSql).toMatch(/check \(backup_status in \('pending', 'backing_up', 'backed_up', 'failed'\)\)/i);
+    expect(allSql).toMatch(/delete from public\.practical_version_media[\s\S]*?delete from public\.media_assets ma/i);
+
+    const mediaGrantMatch = allSql.match(/grant select \(([^)]+)\) on table public\.media_assets to authenticated;/i);
+    expect(mediaGrantMatch).toBeTruthy();
+    const grantedCols = mediaGrantMatch[1];
+    expect(grantedCols).not.toMatch(/\bstorage_path\b/i);
+    expect(grantedCols).not.toMatch(/\bdrive_file_id\b/i);
+    expect(grantedCols).not.toMatch(/\bdrive_folder_id\b/i);
+    expect(grantedCols).not.toMatch(/\bsha256\b/i);
+
+    const mig032 = fs.readFileSync(
+      path.join(migrationsDir, '20261226010000_v2_harden_submit_attempt_media_validation.sql'),
+      'utf8',
+    );
+    expect(mig032).toMatch(/set search_path = ''/i);
+    expect(mig032).toMatch(/security definer/i);
+    expect(mig032).toMatch(/v_media_asset\.scope <> 'student_response'/i);
+    expect(mig032).toMatch(/v_media_asset\.upload_status <> 'verified'/i);
+    expect(mig032).toMatch(/v_media_asset\.owner_id <> v_uid/i);
+    expect(mig032).toMatch(/v_media_asset\.attempt_id is distinct from p_attempt_id/i);
+    expect(mig032).toMatch(/v_media_asset\.activity_id is distinct from v_act\.id/i);
+    expect(mig032).toMatch(/v_media_asset\.media_kind <> v_expected_kind/i);
+    expect(mig032).toMatch(/revoke all on function public\.submit_student_attempt\(uuid\) from public, anon;/i);
+    expect(mig032).toMatch(/grant execute on function public\.submit_student_attempt\(uuid\) to authenticated, service_role;/i);
+
+    const mig033 = fs.readFileSync(
+      path.join(migrationsDir, '20261226020000_v2_media_resilience_metadata.sql'),
+      'utf8',
+    );
+    expect(mig033).toMatch(/storage_state text not null default 'cached'/i);
+    expect(mig033).toMatch(/check \(storage_state in \('staging', 'cached', 'hydrating', 'evicted'\)\)/i);
+    expect(mig033).toMatch(/storage_evicted_at timestamptz/i);
+    expect(mig033).toMatch(/last_accessed_at timestamptz/i);
+    expect(mig033).toMatch(/backup_next_retry_at timestamptz/i);
+    expect(mig033).toMatch(/media_assets_backup_retry_idx/i);
+    expect(mig033).not.toMatch(/grant select.*on table public\.media_assets/i);
   });
 });
